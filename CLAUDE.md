@@ -34,11 +34,24 @@ independent reads and analysis to parallel sub-agents, verify each stage
 against its expected output before advancing, and have a separate agent
 review the result before delivery.
 
-## This is a hackathon - optimize for a working demo
+## This is a proof of concept - optimize for a working demo
 
-We have hours, not weeks. Every rule below is meant to keep the demo
-correct and trustworthy, not to slow it down.
+The hackathon is over; the app is now a proof of concept that has to win
+funding (Juro, 2026-12-13). Showing that the features work end to end
+comes first. A robust system for a large, varied set of documents is
+built after the project is green-lit. Every rule below is meant to keep
+the demo correct and trustworthy, not to slow it down.
 
+- **End to end before edge cases.** Fix what blocks the path from an
+  uploaded document to what the doctor sees. Record remaining edge cases
+  as known limits or GitHub issues instead of chasing them, and size
+  reviews and sweeps to the risk. The privacy and clinical-trust rules
+  below still apply in full.
+- **Never hide a failure from the user.** The app must not tell a user
+  something happened when it did not (Juro, 2026-12-13). A file whose
+  content was not kept, a document the AI did not read, a step that was
+  refused: each shows on the affected item with a plain reason. Keep the
+  happy path free of extra text, but never make a failure silent.
 - **A working end-to-end path beats a polished component.** Get the thin
   slice running first (documents in, summary out, shown in the UI), then
   improve the parts the jury will look at.

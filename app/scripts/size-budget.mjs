@@ -10,10 +10,12 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
-// The limit in bytes after gzip, for index.html plus the first screen's JS and CSS. Measured 2026-10-18 at 176 kB;
-// the limit leaves about 25 kB for growth while catching any vendored
-// library (jsPDF alone is 132 kB gzip, its fonts 173 kB). Raise it only with a reason in the commit.
-const BUDGET_FIRST_LOAD = 200_000;
+// The limit in bytes after gzip, for index.html plus the first screen's JS and CSS. Measured 2026-10-18 at 176 kB with a
+// 200 kB limit; raised to 210 kB on 2026-12-13 at 201.4 kB, because every Czech catalog loads with the first screen
+// (app/lib/i18n.ts) and the features since then filled the margin. Loading the Czech catalogs per area, with their
+// screens, would win the margin back. The limit still catches any vendored library (jsPDF alone is 132 kB gzip, its
+// fonts 173 kB). Raise it only with a reason in the commit.
+const BUDGET_FIRST_LOAD = 210_000;
 // Libraries that must never be part of the first load, each found by a string of its own code, so a static import
 // that merges the library into a first-load chunk is caught too (the chunk's name would no longer tell). jsPDF and its
 // fonts are imported as ?url files and loaded by a script element, so they could only reach the first load by a
