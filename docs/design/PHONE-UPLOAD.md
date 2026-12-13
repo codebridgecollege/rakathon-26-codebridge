@@ -163,16 +163,22 @@ app `app/components/phone/PhoneUploadButton.vue` and `PhoneUploadDialog.vue`
   an unknown token, a discarded intake and a desktop user who may no
   longer upload to the case all answer the same 410 (on both phone
   routes), so the phone learns nothing about which sessions exist.
-- **The phone never shows any other error.** A busy or unreachable server
-  (network, 408, 429, 5xx) is retried quietly with backoff until the link
-  expires, the row showing "Odesílám…"; any other answer counts as sent
-  ("✓ Odesláno"), because the server lists every file it receives. A case
-  approved or closed while the code is open refuses the file
-  (`case_locked`), and so does a case that already holds 40 documents
-  (`too_many_documents`): the phone still shows the file as sent, and the
-  desktop does not list it. A fixture the case already holds is answered
-  as the document already there: the desktop lists it once, not in the
-  dialog's "Přijato z telefonu".
+- **The phone says what happened to each file** (user decision
+  2026-12-13: the app must not say a file was stored when it was not). A
+  busy or unreachable server (network, 408, 429, 5xx) is retried quietly
+  with backoff until the link expires, the row showing "Odesílám…". The
+  answer to a file carries what the server kept of it (`content_stored`,
+  `unread_reason`), so the row says "✓ Uloženo", "Uloženo, nepřečteno"
+  (a format the assistant does not read, or too large to read), or
+  "Uložen jen název" (where the server keeps the demo's prepared files
+  only), with the reason under the name. Any other refusal, such as a case
+  approved or closed while the code is open (`case_locked`), a case that
+  already holds 40 documents (`too_many_documents`), or a file over
+  100 MB (`file_too_large`), shows as "Neuloženo" with the server's
+  message; the desktop does not list it. A fixture the case already holds
+  is answered as the document already there: the desktop lists it once,
+  not in the dialog's "Přijato z telefonu". When every file has its
+  answer, the page says "Hotovo. Můžete přidat další."
 - **Repeated names.** Phones name every camera photo `image.jpg`. From a
   phone, a listed file counts as a repeat of a same-named file only within
   its own session, so a photo named like an earlier one (another session,
@@ -186,8 +192,10 @@ app `app/components/phone/PhoneUploadButton.vue` and `PhoneUploadDialog.vue`
   phone's QR scanner app may still keep the full URL until it expires.
 - **Audit wording.** The upload lines are the normal upload lines with "z
   telefonu": "nahrál(a) dokument k případu z telefonu (PDF, 1 kB, otisk
-  …)" for a stored fixture, "nahrál(a) soubor k případu z telefonu
-  (uložen jen název a velikost, …)" otherwise, under the desktop user.
+  …)" for a stored file ("obrázek", "Word", "soubor jiného formátu, nečte
+  se" or "soubor nad limit čtení" in place of "PDF"), "nahrál(a) soubor k
+  případu z telefonu (uložen jen název a velikost, …)" for a listed one,
+  under the desktop user.
   Opening and ending are `upload_session.open` "otevřel(a) nahrávání z
   telefonu" and `upload_session.close` "ukončil(a) nahrávání z telefonu".
   The desktop's poll is not logged per request (every 1.5 s): it returns
