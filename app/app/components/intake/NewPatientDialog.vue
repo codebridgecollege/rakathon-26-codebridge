@@ -15,6 +15,7 @@ import UploadZone from "../uploads/UploadZone.vue";
 import UploadList from "../uploads/UploadList.vue";
 import PhoneUploadButton from "../phone/PhoneUploadButton.vue";
 import type { UploadListItem } from "../uploads/types";
+import { uploadChip } from "../uploads/chip";
 
 const { $t } = useFluent();
 const fmt = useMsg();
@@ -79,7 +80,8 @@ const fileItems = computed<UploadListItem[]>(() =>
     name: f.name,
     // The kind of a recognised synthetic document comes from the server (by its hash), never guessed from the name.
     meta: [fmt(sizeMsg(f.size, lang())), f.doc?.type_cs ? ` · ${f.doc.type_cs}` : "", f.doc?.source === "phone" ? ` · ${$t("upload-from-phone")}` : ""].join(""),
-    chip: { text: $t("upload-done"), cls: "st-done" },
+    // What the server kept of the file (uploadChip); an open intake reads nothing yet, so no pipeline states.
+    chip: uploadChip(f.doc ? f.doc : { name: f.name, local: true, failed: f.failed }, $t, fmt, { pipeline: false }),
     removable: true,
     // A document of another patient (by the server's fixture registry) is flagged on its row, never blocked.
     warnings: f.doc?.identity === "conflicts" && f.doc.identity_cs ? [f.doc.identity_cs] : [],
@@ -216,7 +218,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onEscape));
           <p class="small" style="margin:0">{{ $t("intake-pseudonymization-note") }}</p>
           <template v-if="s.done">
             <p class="small" style="margin:0" role="status">
-              <b>{{ $t("intake-done") }}</b> {{ s.prepared && s.hint ? $t("intake-done-prepared", { docs: s.hint.demo.uploads.length, pages: s.hint.demo.pages, gaps: s.hint.demo.gaps }) : $t("intake-done-listed") }}
+              <b>{{ $t("intake-done") }}</b> {{ s.prepared && s.hint ? $t("intake-done-prepared", { docs: s.hint.demo.uploads.length, pages: s.hint.demo.pages, gaps: s.hint.demo.gaps }) : $t("intake-done-unprepared") }}
             </p>
             <div class="row" style="justify-content:flex-end">
               <button class="btn primary" :disabled="s.busy" @click="s.complete()">{{ s.busy ? $t("intake-saving") : $t("intake-add") }}</button>

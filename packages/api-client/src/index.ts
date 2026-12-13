@@ -183,6 +183,9 @@ export function createApiClient(opts: ClientOptions = {}) {
     page: (docId: string, n: number) => t.get<Loose>(`/documents/${enc(docId)}/pages/${enc(n)}`),
     // The image URL for an <img>, which cannot send a header; the demo user then travels in the cb_demo_user cookie.
     pageImageUrl: (docId: string, n: number) => `${opts.base ?? "/api"}/documents/${enc(docId)}/pages/${enc(n)}/image`,
+    // The original of a stored upload, for a download link (a link cannot send a header either); each download is an
+    // access-log row ("document.original").
+    originalUrl: (docId: string) => `${opts.base ?? "/api"}/documents/${enc(docId)}/original`,
     pipeline: (docId: string) => t.get<DocumentPipeline>(`/documents/${enc(docId)}/pipeline`),
     // The server's verdict on an open intake's uploads; each read is an access-log row ("intake.view").
     intake: (caseId: string) => t.get<IntakeStatus>(`/cases/${enc(caseId)}/intake`),

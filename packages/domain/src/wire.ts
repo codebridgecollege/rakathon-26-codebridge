@@ -244,6 +244,11 @@ export type UploadDoc = {
   doc_date: string | null;
   fixture: boolean;
   content_stored: boolean;
+  // Why the pipeline does not read the document (migration 0024). With content_stored it is "stored, not read"
+  // ("format": a type it does not read; "too_large": over the reading limit); without, only the name and size were kept
+  // ("not_kept": the org keeps the demo's prepared files only; "empty"; "too_large": a NIS attachment never fetched).
+  // Null for a document the pipeline reads, and for rows written before the reason was recorded.
+  unread_reason: UnreadReason | null;
   state: string | null;
   state_cs: string | null;
   state_detail_cs: string | null;
@@ -259,6 +264,7 @@ export type UploadDoc = {
   lifecycle_reason_cs: string | null;
   lifecycle_changed_at: string | null;
 };
+export type UnreadReason = "format" | "too_large" | "empty" | "not_kept";
 // POST /documents/:id/withdraw: why a processed upload leaves the case.
 export type WithdrawReason = "wrong_patient";
 // GET /cases/:id/documents.
@@ -308,6 +314,8 @@ export type DocumentPipeline = {
   labs?: unknown;
   diff_points?: unknown;
   ai?: AiStatus | null;
+  // Why the pipeline does not read the document (migration 0024); null when it does.
+  unread_reason?: UnreadReason | null;
 };
 
 // "Import z NIS" (issue #22): the link a patient row has to a NIS record, and the candidates of a search.

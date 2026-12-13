@@ -232,17 +232,34 @@ as `PrognosisWorkflow` (below).
 Design and contract: `docs/research/backend-steps/step-6.md`, section "As implemented".
 
 - Uploads: `src/routes/documents.ts` (raw body, one file per request; the write middleware skips the JSON parse for
-  this path only). Every file is accepted, never refused for its type, size or origin (user decision 2026-10-18).
-  `UPLOAD_POLICY=fixtures_only` stores the bytes of registered synthetic fixtures only (`fixture_files` by SHA-256); any
-  other file gets a listing row (name, size, media type, uploader, time; `original_r2_key`, `sha256`, `fixture_id` NULL,
-  `content_stored: false` in the answer) and nothing in R2. `UPLOAD_STORE_ORGS` (the team's switch; deployed: `demo-a,demo-b`, Soňa's
-  decision 2026-11-05) keeps unknown PDFs, JPEG/PNG photos and Word `.docx` files for the listed orgs; a photo is stored as it came (`.jpg`/`.png`, its own media type), and the pipeline converts it to a PDF
-  first (`/v1/convert`). A `.docx` (a zip with `word/document.xml`, judged by its entry names in `isDocx`) is stored as `.docx` and
-  the page reader turns its text (paragraphs, table rows; not the layout) into a PDF with `page_reader/docx_pdf.py`, using the DejaVu Sans font the image
-  installs; old `.doc`, ODT, Excel and HEIC stay listed only. A repeat (same bytes or same name) answers 200 with the
-  document already there. Files live under R2 `org/<org>/uploads/<case>/`, which reset-demo and the intake
-  discard delete. Rules in `src/domain/documents.ts`; the fixture's patient (`fixture_patients`, D1 only) is compared
-  with the case's patient and only the result (`matches`, `conflicts`, `cannot_verify`) leaves the server.
+  this path only). Every file is accepted, never refused for its type or origin (user decision 2026-10-18); only a
+  declared size over 100 MB (`UPLOAD_HARD_MAX_BYTES`, the Cloudflare request limit) answers 413 `file_too_large`.
+  The list says what was kept, never more (user decision 2026-12-13): `content_stored` and `unread_reason` (migration
+  0024) in the answer drive the page's chip (`app/app/components/uploads/chip.ts`).
+  - Where the org keeps content (`UPLOAD_STORE_ORGS`, deployed: `demo-a,demo-b,demo-c`, or
+    `UPLOAD_POLICY=store_unprocessed`), every file's bytes go to R2 under `org/<org>/uploads/<case>/<doc><ext>` with
+    their SHA-256, whatever the type (`storedTypeOf`: the type and extension from the bytes for PDF, JPEG/PNG and
+    `.docx`; else the declared type unless it is one sniffing would confirm or one a browser runs, and the name's plain
+    extension, else `application/octet-stream` and `.bin`). Only PDF, JPEG/PNG and `.docx` start the pipeline (a photo
+    is converted to a PDF first, `/v1/convert`; a `.docx`, a zip with `word/document.xml` judged by `isDocx`, has its
+    text turned into a PDF by `page_reader/docx_pdf.py`). Any other file (old `.doc`, ODT, Excel, HEIC, text) is
+    "stored, not read": `state` stays `stored`, `unread_reason = 'format'`. A file over `UPLOAD_MAX_BYTES` (20 MB) is
+    streamed to R2 without being read into memory (`streamToR2`: a `TransformStream` copies each chunk into a
+    `crypto.DigestStream`, a `FixedLengthStream` gives R2 the declared length and fails the put when the body is
+    shorter or longer), `unread_reason = 'too_large'`, and is not recognised as a fixture.
+  - Where the org keeps fixtures only (`UPLOAD_POLICY=fixtures_only`, not listed), only a registered synthetic
+    fixture's PDF is stored (`fixture_files` by SHA-256); any other file gets a listing row (name, size, media type,
+    uploader, time; `original_r2_key`, `sha256`, `fixture_id` NULL, `unread_reason = 'not_kept'`) and nothing in R2.
+    An empty file is listed everywhere (`'empty'`).
+  - A document with an `unread_reason` never counts as read: `autoStart` and `startRun` skip or refuse it
+    (`document_not_readable`), `levelOf` counts it as not covered, and it adds no fact, so it cannot satisfy a
+    missing-document check. `GET /documents/:id/original` serves a stored upload's original as a download only
+    (`Content-Disposition: attachment`, `Content-Security-Policy: sandbox`, nosniff), with the clinical access check
+    and one access-log line (`document.original`, size only).
+  - A repeat (same bytes, or for a listed file the same name) answers 200 with the document already there; a streamed
+    repeat deletes the object it just wrote. reset-demo and the intake discard delete `uploads/`. Rules in
+    `src/domain/documents.ts`; the fixture's patient (`fixture_patients`, D1 only) is compared with the case's patient
+    and only the result (`matches`, `conflicts`, `cannot_verify`) leaves the server.
 - Case merge: every document run ends by writing `fragment-pipeline.json` and starting `ProcessCaseWorkflow` (binding
   `PROCESS_CASE`), which composes the case's fragments into a stored run with producer `pipeline` (`store/case-merge.ts`,
   `packages/domain/src/fragments.ts`; step-6.md, "The case merge"). Only for orgs in `PIPELINE_ORGS`; a case with a
@@ -281,7 +298,7 @@ Design and contract: `docs/research/backend-steps/step-6.md`, section "As implem
   only in CI: the `main` deploy job runs `wrangler deploy -c page-reader.wrangler.jsonc` before the D1 migration (the
   token needs "Containers: Edit"), and `.github/workflows/pipeline.yml` builds it on every change to `pipeline/` and runs
   pytest inside it. Never build it locally. Step results hold ids, counts and codes only (`test/pipeline.test.ts`). Runs are
-  `pipeline_runs`, never the case's view. A kept upload starts a run at once (`autoStart` in
+  `pipeline_runs`, never the case's view. A kept upload the pipeline reads starts a run at once (`autoStart` in
   `src/routes/pipeline-start.ts`) where the pipeline runs for the org; an open intake starts its runs when it ends.
 - Local end to end with the real files:
 
@@ -404,7 +421,9 @@ Design and contract: `docs/design/PHONE-UPLOAD.md`, section "As implemented".
   `/upload-sessions/current/files`) are mounted before `auth()`: the phone is not logged in, the token in
   `Authorization: Bearer` is the credential, and the request acts for the session's creator (`actAsCreator`), whose
   role, membership and case state are checked again for every file. Files go through `receiveUpload` in
-  `src/routes/documents.ts`, the same path as a desktop upload.
+  `src/routes/documents.ts`, the same path as a desktop upload. The phone's answer carries the file's name and size
+  and what the server kept of it (`content_stored`, `unread_reason`), so the page says "Uloženo", "Uloženo,
+  nepřečteno", "Uložen jen název" or "Neuloženo" (a refusal, with the server's message), never only "sent".
 - Only `token_hash` (SHA-256) is stored. Never log the token, its hash or a file name; `test/upload-sessions.test.ts`
   checks the access log and the console output.
 - The phone page is `api/public/phone-upload.html`, staged as `.assets/u.html` (`/u`; no Worker route).

@@ -137,9 +137,11 @@ describe("the phone", () => {
     const { token, id } = (await open()).body.data!;
     const a = await phoneSend(token, MINE, "lab z telefonu.pdf");
     expect(a.status).toBe(201);
-    expect(a.body.data).toEqual({ name: "lab z telefonu.pdf", size: MINE.length });
+    // The phone hears what the server kept of the file: its content (read by the pipeline where it runs), or only its name.
+    expect(a.body.data).toEqual({ name: "lab z telefonu.pdf", size: MINE.length, content_stored: true, unread_reason: null });
     const b = await phoneSend(token, PHOTO, "image.jpg", "image/jpeg");
     expect(b.status).toBe(201);
+    expect(b.body.data).toMatchObject({ content_stored: false, unread_reason: "not_kept" });
     const poll = await get(`/upload-sessions/${id}`);
     expect(poll.body).toMatchObject({ state: "open", file_count: 2 });
     expect(poll.body.documents.map((d: any) => [d.name, d.source, d.fixture, d.content_stored, d.uploaded_by, d.identity])).toEqual([
@@ -154,7 +156,7 @@ describe("the phone", () => {
     expect(lines[0]).toMatch(/^nahrál\(a\) dokument k případu z telefonu \(PDF, 1 kB, otisk [0-9a-f]{12}\)$/);
     expect(lines[1]).toBe("nahrál(a) soubor k případu z telefonu (uložen jen název a velikost, 1 kB)");
     // The phone lists its own files on a reload.
-    expect((await phoneGet(token)).body.files.map((f: any) => f.name)).toEqual(["lab z telefonu.pdf", "image.jpg"]);
+    expect((await phoneGet(token)).body.files.map((f: any) => [f.name, f.content_stored, f.unread_reason])).toEqual([["lab z telefonu.pdf", true, null], ["image.jpg", false, "not_kept"]]);
   });
 
   it("can only add: no other route opens with the token, and the token never reaches another case", async () => {
@@ -226,7 +228,7 @@ describe("the phone", () => {
     const s2 = (await open()).body.data!;
     const r = await phoneSend(s2.token, enc.encode("photo two"), "image.jpg", "image/jpeg");
     expect(r.status).toBe(201);
-    expect(r.body.data).toEqual({ name: "image.jpg", size: 9 });
+    expect(r.body.data).toMatchObject({ name: "image.jpg", size: 9 });
     expect((await get(`/upload-sessions/${s2.id}`)).body.documents.map((d: any) => d.name)).toEqual(["image (2).jpg"]);
     // Within one session the same name is still one file (a resent request after a timeout).
     expect((await phoneSend(s2.token, enc.encode("photo three"), "foto.jpg", "image/jpeg")).status).toBe(201);
@@ -244,7 +246,7 @@ describe("the phone", () => {
     const { token } = (await open()).body.data!;
     const r = await phoneSend(token, MINE, "x.pdf");
     expect(r.status).toBe(200);
-    expect(r.body.data).toEqual({ name: "x.pdf", size: MINE.length });
+    expect(r.body.data).toEqual({ name: "x.pdf", size: MINE.length, content_stored: true, unread_reason: null });
   });
 
   it("a file to a case approved meanwhile is not stored and gets no ended-link answer", async () => {

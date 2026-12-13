@@ -57,7 +57,7 @@ intake-fhir-bad-json = Import se nezdařil: data nejsou platný JSON.
 ## Step 2: documents
 
 intake-docs-zone-title = Přetáhněte dokumenty sem
-intake-docs-zone-hint = nebo klikněte a vyberte (PDF, DOC/DOCX, XLS/XLSX, ODT nebo ZIP, nejvýše 20 MB)
+intake-docs-zone-hint = nebo klikněte a vyberte (PDF, fotografie, Word .docx; jiné formáty se uloží, ale asistent je nečte)
 intake-already-uploaded = Už nahráno: { $names }
 intake-back = Zpět
 intake-process = Zpracovat
@@ -83,7 +83,7 @@ intake-done-prepared = Zpracováno { $docs ->
     [many] { $docs } dokumentu
    *[other] { $docs } dokumentů
 } ({ $pages } s.), všechny dobře čitelné. Chybějící podklady: { $gaps }, ukážou se v detailu pacienta.
-intake-done-listed = Dokumenty jsou nahrané. Maketa zpracovává jen připravené dokumenty ukázkového pacienta, tento záznam zůstane bez extrakce.
+intake-done-unprepared = Seznam výše ukazuje, co se z dokumentů uložilo. Připravená data ukázkového pacienta k nim nejsou, záznam tedy nemá předem připravenou extrakci.
 intake-add = Přidat do databáze
 intake-saving = Ukládám…
 intake-added = Pacient { $id } přidán do databáze
@@ -94,6 +94,17 @@ upload-size-kb = { $size } kB
 upload-size-mb = { $size } MB
 upload-done = Nahráno
 upload-from-phone = z telefonu
+upload-sending = Odesílá se…
+upload-failed = Neuloženo
+upload-listed = Uložen jen název a velikost
+upload-listed-title = Tento server ukládá obsah jen u připravených ukázkových dokumentů; u ostatních souborů uloží jen název a velikost.
+upload-listed-empty = Soubor je prázdný; uložen je jen jeho název.
+upload-listed-too-large = Soubor je příliš velký; uložen je jen jeho název a velikost.
+upload-unread = Uloženo, nepřečteno
+upload-unread-format = Formát { $ext } asistent nečte; nahrajte jej jako PDF.
+upload-unread-format-unknown = Tento formát asistent nečte; nahrajte jej jako PDF.
+upload-unread-too-large = Soubor je příliš velký ke čtení; je uložen, ale asistent ho nečte.
+upload-original = Stáhnout původní soubor
 upload-remove = Odebrat { $name }
 upload-withdrawn = Odebráno z případu
 upload-withdraw-wrong-patient = Jiný pacient
@@ -106,7 +117,7 @@ upload-part-verify = ověřit
 uploads-zone-title = Přetáhněte soubory sem
 uploads-zone-hint = nebo klikněte a vyberte (PDF, obrázky, Word)
 uploads-none = Žádné dokumenty nenahrány.
-uploads-added = Nahráno: { $n ->
+uploads-sending = Odesílám { $n ->
     [one] { $n } soubor
     [few] { $n } soubory
     [many] { $n } souboru
@@ -115,7 +126,8 @@ uploads-added = Nahráno: { $n ->
 uploads-poor-readability = Dokument je špatně čitelný, vyžádejte lepší kopii.
 uploads-poor-readability-reasons = Dokument je špatně čitelný, vyžádejte lepší kopii. ({ $reasons })
 uploads-note = Ukázka: asistent nahrané soubory nečte; kromě připravených ukázkových dokumentů se ukládá jen název a velikost souboru. Ve skutečném provozu se uloží k případu a projdou kontrolou čitelnosti.
-uploads-note-read = Nahraná PDF, fotografie (JPEG, PNG) a dokumenty Word (.docx) se uloží k případu a hned se přečtou: čtení stránek, kontrola čitelnosti, laboratorní hodnoty. Z Wordu se čte text, ne vzhled stránky. Jiné formáty (např. starý .doc) se uloží jen jako název a velikost; nahrajte je jako PDF.
+uploads-note-read = Nahrané soubory se uloží k případu. PDF, fotografie (JPEG, PNG) a dokumenty Word (.docx) se hned přečtou: čtení stránek, kontrola čitelnosti, laboratorní hodnoty. Z Wordu se čte text, ne vzhled stránky. Jiné formáty (např. starý .doc) a příliš velké soubory asistent nečte; v seznamu jsou jako „Uloženo, nepřečteno“, nahrajte je jako PDF.
+uploads-note-kept = Nahrané soubory se uloží k případu; tento server je zatím nečte.
 uploads-note-pipeline = Ukázka: kromě připravených ukázkových dokumentů se ukládá jen název a velikost souboru. Ve skutečném provozu se uloží k případu a projdou kontrolou čitelnosti.
 
 ## "Nahrát z telefonu"

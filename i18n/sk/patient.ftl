@@ -285,15 +285,10 @@ patient-state-tt = TT
 patient-state-ps = PS (ECOG)
 patient-state-exam-undated = dátum neuvedený
 
-## "+ Nahrať dokument" (a demonstration dialog: it stores nothing)
+## "+ Nahrať dokument" (the case's upload list in a dialog)
 
 patient-upload-title = Nahrať dokument
 patient-upload-heading = Nahrať dokument · { $id }
-patient-upload-drop = Presuňte PDF, DOCX alebo fotografiu správy
-patient-upload-pick = Vybrať súbory
-patient-upload-done-label = Nahrané:
-patient-upload-done = kontrola čitateľnosti prebehla, dokument sa pridá do zoznamu. V ukážke sa nič neukladá.
-patient-upload-note = Po nahraní prebehne kontrola čitateľnosti; pri zlej kvalite aplikácia požiada o lepšiu kópiu.
 
 ## Break-the-glass (a doctor outside the case's team, with a stated reason)
 

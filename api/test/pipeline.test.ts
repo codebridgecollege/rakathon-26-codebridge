@@ -418,6 +418,15 @@ describe("processing on upload", () => {
     // Only listed (fixtures_only): nothing to read.
     const b = await send(pe(), "listed.pdf");
     expect(b.body.data.document).toMatchObject({ content_stored: false, state: "stored" });
+    // Stored, but a format the pipeline does not read (where it runs for the org): stored, not read, and no run.
+    const TXT = new TextEncoder().encode("poznamka bez PDF");
+    const t = await call(`/api/cases/NO-A/documents`, {
+      method: "POST",
+      headers: { "content-type": "text/plain", "x-demo-user": "d2p1", "x-data-epoch": "1", "x-file-name": "poznamka.txt", "content-length": String(TXT.length) },
+      body: TXT,
+    }, pe({ UPLOAD_POLICY: "store_unprocessed" })).then(async (r) => (await r.json()) as any);
+    expect(t.data.document).toMatchObject({ content_stored: true, unread_reason: "format", state: "stored" });
+    expect(await q("SELECT id FROM pipeline_runs WHERE document_id = ?1", t.data.document.id)).toEqual([]);
     // An open intake waits for its end.
     await env.DB.prepare("UPDATE cases SET intake_open = 1, created_by = 'd2p1' WHERE id = 'NO-A'").run();
     const c = await send(pe({ UPLOAD_POLICY: "store_unprocessed" }), "intake.pdf");
