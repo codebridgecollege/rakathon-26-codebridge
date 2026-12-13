@@ -103,6 +103,19 @@ What testing on FNO's pages taught us, useful for questions:
   was not taken as a label; the vision model read it from the redacted
   page. Fixed: a date right after "nar." anywhere, and the case's own
   birth date wherever it appears.
+- **Missed and refused (a hospital-system export, 2026-12-13):** a record
+  signed "Novák Jan doc. MUDr. Ph.D." or "Mazaná Eva MUDr." puts the name
+  before the titles. Text: the rule took "Ph" for the name, so the real
+  name stayed in the text and the gate, rereading "doc. MUDr. [LEKAR_1]",
+  took "MUDr" for a name and refused the whole document (case NO-112: no
+  facts at all, and nothing on screen said why). Image: the word after a
+  title was blacked out, so "MUDr." and "Ph.D." went black and the name
+  before them reached the vision model. Fixed on both sides: a title or a
+  degree is never a name, and one to three capitalized words right before
+  the titles are a name when no name follows them, except label words
+  ("Vyšetřil MUDr.", "Primář MUDr."). Lesson: the gate must read the
+  pseudonymizer's own output as clean; a test now checks that for several
+  titles.
 - **Not built yet:** a Czech name recognizer for names in free text
   (relatives, other doctors without "MUDr."), and blacking out whole
   header blocks. Until then, option B is a demonstration, not a
@@ -446,7 +459,10 @@ heading.
   birth number) in any format; phone numbers with +420 or after "tel.",
   "mobil", "fax"; e-mail addresses; form fields (Jméno, Příjmení,
   Bydliště, Adresa, Telefon) and the name after "Pacient:"; the org's
-  staff names; any name after a title (MUDr., doc., Mgr., ...).
+  staff names; any name after a title (MUDr., doc., Mgr., ...), and a
+  name written before the titles when none follows them ("Mazaná Eva
+  MUDr.", "Novák Jan doc. MUDr. Ph.D."); degrees (Ph.D., CSc.) are never
+  taken for a name.
   Placeholders are `[PACIENT]`, `[RC]`, `[DATUM_NAROZENI]`, `[TELEFON]`,
   `[EMAIL]`, `[ADRESA]`, `[JMENO]`, `[PERSONAL_n]` (one number per staff
   member) and `[LEKAR_n]` (one number per titled name, the same in every
@@ -518,6 +534,11 @@ heading.
   name alone is not matched.
 - Names of other people without a title or a form label (relatives,
   external doctors) are not found: there is no Czech name recognizer yet.
+- After a title, a second name word is matched only in title case, so
+  "MUDr. Petr KRÁL" keeps "KRÁL" ("MUDr. Novák CT" must keep "CT").
+- A name before the titles is matched only right before them on the same
+  line, and a capitalized word there that is not a name and not on the
+  list of label words ("Vyšetřil", "Primář", ...) is replaced too.
 - An OCR misread inside a name ("Lipcnská") is not matched, in text or on
   the image.
 - Pseudonymized text is still personal data: diagnoses, dates and places

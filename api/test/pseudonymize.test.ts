@@ -17,6 +17,45 @@ describe("the gate over pseudonymized text", () => {
     }
     expect(detectIdentifiers("Bydliště: Hlavní 12", id)).not.toEqual([]);
   });
+
+  // A doctor with two titles once made the gate take the second title for a name and refuse the whole part, so a
+  // document signed "prim. MUDr. ..." never reached the model (case NO-112, 2026-12-13).
+  it("does not refuse a doctor with several titles, and replaces the name after them", () => {
+    const lines = [
+      "prim. MUDr. Jan Hora",
+      "Doc. MUDr. Jana Hora, Ph.D.",
+      "doc.MUDr.Jana Hora",
+      "Vyšetřil: prof. MUDr. Jan Hora, CSc.",
+      "MUDr. Bc. Jan Hora",
+      "Ing. Mgr. Petr Šustr",
+      "Doc. RNDr. Ing. Jan Hora",
+      "prim. MUDr Malá",
+    ];
+    for (const line of lines) {
+      const p = pseudonymize(`Závěr.\n${line}\nKontrola za 3 měsíce.`, ID);
+      expect(detectIdentifiers(p.text, ID), line).toEqual([]);
+      expect(p.text, line).not.toMatch(/Hora|Šustr|Malá/);
+    }
+  });
+
+  // The hospital system signs a record with the name first ("Mazaná Eva MUDr.", "Novák Jan doc. MUDr. Ph.D.").
+  it("replaces a name written before the titles, and keeps label words and a name after the titles as they were", () => {
+    const cases: [string, string][] = [
+      ["09.04.2025 13:53 Hora Eva MUDr.\nVýkony:", "09.04.2025 13:53 [LEKAR_1] MUDr.\nVýkony:"],
+      ["Onkologický souhrn 09.04.2025 14:02 Hora Jan Doc. MUDr. Ph.D.", "Onkologický souhrn 09.04.2025 14:02 [LEKAR_1] Doc. MUDr. Ph.D."],
+      ["HORA JAN MUDR.", "[LEKAR_1] MUDR."],
+      ["Primář Hora Jan MUDr.", "Primář [LEKAR_1] MUDr."],
+      ["Kontrola MUDr. Hora", "Kontrola MUDr. [LEKAR_1]"],
+      ["MUDr. Jan Hora, Ph.D.", "MUDr. [LEKAR_1], Ph.D."],
+      ["Vyšetřil MUDr.\nDiagnóza: C50.4", "Vyšetřil MUDr.\nDiagnóza: C50.4"],
+      ["Odeslán: MUDr.", "Odeslán: MUDr."],
+    ];
+    for (const [line, out] of cases) {
+      const p = pseudonymize(line, { ...ID, staffNames: [] });
+      expect(p.text, line).toBe(out);
+      expect(detectIdentifiers(p.text, ID), line).toEqual([]);
+    }
+  });
 });
 
 describe("nameForms", () => {
