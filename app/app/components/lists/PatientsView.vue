@@ -222,9 +222,9 @@ const age = (p: PatientRow) => ageOf(p, DEMO_TODAY);
       <button class="btn primary" @click="emit('openNewPatient')">{{ $t("patients-new") }}</button>
     </div>
     <div class="toolbar">
-      <div class="search" style="display:flex;align-items:center;gap:8px">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-        <input style="flex:1;min-width:0;border:0;background:transparent;color:inherit" id="q" v-model="v.q" :placeholder="$t('patients-search-placeholder')" :aria-label="$t('patients-search-label')">
+      <div style="display:flex;align-items:center;position:relative;flex:1 1 220px;max-width:340px">
+        <svg style="position:absolute;left:10px;pointer-events:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+        <input class="search" style="padding-left:34px;min-width:0" id="q" v-model="v.q" :placeholder="$t('patients-search-placeholder')" :aria-label="$t('patients-search-label')">
       </div>
       <label class="small muted row" style="gap:6px">{{ $t("patients-submitted-from") }} <input id="subfrom" class="input" type="date" :value="v.subFrom" style="width:auto" @change="onDate('from', $event)"></label>
       <label class="small muted row" style="gap:6px">{{ $t("patients-submitted-to") }} <input id="subto" class="input" type="date" :value="v.subTo" style="width:auto" @change="onDate('to', $event)"></label>
