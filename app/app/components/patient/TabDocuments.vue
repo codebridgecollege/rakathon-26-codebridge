@@ -8,6 +8,7 @@ import { useFluent } from "fluent-vue";
 import type { DocumentInfo } from "@codebridge/domain/case-data";
 import { usePatient } from "../../composables/usePatient";
 import { usePatientViewStore } from "../../stores/patientView";
+import { useCasesStore } from "../../stores/cases";
 import { useSessionStore } from "../../stores/session";
 import { useOverlayStore } from "../../stores/overlay";
 import DocColFilter, { type ColValue } from "./DocColFilter.vue";
@@ -111,6 +112,10 @@ const firstPage = (d: DocumentInfo) => ({ file: d.file || dd.value.file, page: (
 const openDoc = (d: DocumentInfo) => c.openSource(firstPage(d));
 // The "+ Nahrát dokument" dialog (UploadDialog.vue), drawn by the patient screen's overlay host.
 const openUpload = () => overlay.open({ kind: "upload", file: c.p.value.file });
+// A document's reading or AI part ended: the case is read again once the case run composed after it is there, so the
+// timeline, the brief and the alerts show what it found (or that it was not read).
+const cases = useCasesStore();
+const onSettled = (since: string | null) => void cases.refreshCase(c.p.value, since);
 </script>
 
 <template>
@@ -133,7 +138,7 @@ const openUpload = () => overlay.open({ kind: "upload", file: c.p.value.file });
         </thead>
         <tbody>
           <tr v-for="d in docs" :key="all.indexOf(d)" class="click" data-src @click="openDoc(d)">
-            <td><b lang="cs">{{ d.title_cs }}</b><span v-if="d.cited" class="note">{{ $t("patient-docs-cited") }}{{ $t("patient-docs-original-missing") }}</span><DocPipeline v-if="pipelineOn && ownFile(d)" :file="d.file!" /></td>
+            <td><b lang="cs">{{ d.title_cs }}</b><span v-if="d.cited" class="note">{{ $t("patient-docs-cited") }}{{ $t("patient-docs-original-missing") }}</span><DocPipeline v-if="pipelineOn && ownFile(d)" :file="d.file!" @settled="onSettled" /></td>
             <td lang="cs">{{ d.type }}</td>
             <td class="num"><span v-if="d.date" lang="cs">{{ d.date }}</span><Gap v-else /></td>
             <td class="num">{{ (d.pages || []).join(", ") }}</td>

@@ -414,6 +414,20 @@ patient-docs-pipe-diff-verify = {" "}na overenie
 patient-docs-pipe-diff-silent = { $n } inak bez označenia
 patient-docs-pipe-diff-missing = nenájdené: { $n }
 
+## The AI part of a document. See the Czech file.
+patient-docs-ai-queued = AI dokument prečíta, keď na neho príde rad…
+patient-docs-ai-running = AI číta dokument…
+patient-docs-ai-done = { $n ->
+    [one] AI: { $n } údaj
+    [few] AI: { $n } údaje
+    [many] AI: { $n } údaja
+   *[other] AI: { $n } údajov
+}
+patient-docs-ai-off = AI nie je na serveri zapnutá.
+patient-docs-ai-failed = AI dokument neprečítala. { ai-not-read-reason }
+patient-docs-ai-partial = AI neprečítala strany { $pages }. { ai-not-read-reason }
+patient-docs-ai-image = AI neprečítala obraz strán { $pages }; údaje z nich sú z textového čítania. { ai-not-read-reason }
+
 ## Laboratórium
 
 patient-labs-title-values = Laboratórium · Hodnoty z dokumentu

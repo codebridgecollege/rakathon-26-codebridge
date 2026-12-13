@@ -6,6 +6,7 @@ import type {
   CreatedCase,
   CreatedUploadSession,
   DemoPicker,
+  DocumentPipeline,
   EarlierFact,
   Extraction,
   FhirReferral,
@@ -185,7 +186,7 @@ export function createApiClient(opts: ClientOptions = {}) {
     // The original of a stored upload, for a download link (a link cannot send a header either); each download is an
     // access-log row ("document.original").
     originalUrl: (docId: string) => `${opts.base ?? "/api"}/documents/${enc(docId)}/original`,
-    pipeline: (docId: string) => t.get<Loose>(`/documents/${enc(docId)}/pipeline`),
+    pipeline: (docId: string) => t.get<DocumentPipeline>(`/documents/${enc(docId)}/pipeline`),
     // The server's verdict on an open intake's uploads; each read is an access-log row ("intake.view").
     intake: (caseId: string) => t.get<IntakeStatus>(`/cases/${enc(caseId)}/intake`),
     transcript: (caseId: string) => t.get<Loose>(`/cases/${enc(caseId)}/transcript`),

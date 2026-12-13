@@ -14,6 +14,7 @@ import { useAttendanceStore } from "../../stores/attendance";
 import { useWorkflowStore } from "../../stores/workflow";
 import { useStaffStore } from "../../stores/staff";
 import { useUploadsStore } from "../../stores/uploads";
+import { useCasesStore } from "../../stores/cases";
 import { useOverlayStore } from "../../stores/overlay";
 import { useSessionStore } from "../../stores/session";
 import { useRecorderStore } from "../../stores/recorder";
@@ -42,6 +43,12 @@ const session = useSessionStore();
 const rec = useRecorderStore();
 
 const p = computed(() => c.p.value);
+// A document's reading or AI part ended: the upload list and the case (alerts, brief) are read again.
+const cases = useCasesStore();
+function onSettled(since: string | null) {
+  void uploads.load({ file: p.value.file, id: p.value.id }, true);
+  void cases.refreshCase(p.value, since);
+}
 const file = computed(() => p.value.file);
 const pr = computed(() => disc.protoOf(file.value));
 const key = computed(() => attKey(p.value));
@@ -190,7 +197,7 @@ function closeCase() {
             phone-target="discussion"
           >
             <template #pipeline="{ doc }">
-              <div v-if="pipelineOn && doc?.content_stored && !doc.unread_reason && canUpload && doc.state !== 'prepared'" style="flex-basis:100%"><DocPipeline :file="`${doc.id}.pdf`" @settled="uploads.load({ file: p.file, id: p.id }, true)" /></div>
+              <div v-if="pipelineOn && doc?.content_stored && !doc.unread_reason && canUpload && doc.state !== 'prepared'" style="flex-basis:100%"><DocPipeline :file="`${doc.id}.pdf`" @settled="onSettled" /></div>
             </template>
           </CaseUploads>
           <RecorderPanel v-else-if="mode === 'ai'" :file="p.file" />

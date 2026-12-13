@@ -356,7 +356,7 @@ answers in), `build.ts` (quote found in the part, mapped back to the original pa
 numbers, negation, status and readability checked; identity quarantine; request-without-result alert; fact IDs through
 `assignFactIds`), `identity.ts` (whose page is it), `dates.ts`. The prompt is `src/prompts/extract-facts-cs.ts`. The
 request body comes from `src/services/model-payload.ts`, shared with `callModel`, so pseudonymization and the gate are
-the same everywhere. No Workflow calls it yet.
+the same everywhere. ExtractDocumentWorkflow calls it (below).
 
 - **Measure every prompt or check change** with the offline harness and the evaluation (synthetic data only):
 
@@ -377,8 +377,9 @@ the same everywhere. No Workflow calls it yet.
 `src/workflows/extract-document.ts`, binding `EXTRACT_DOCUMENT`. It is the AI part of a document after its pipeline run
 and writes `<output_prefix>fragment-ai.json` for the case merge (contract: `docs/research/2026-10-20-case-merge-contract.md`).
 - **Off by default:** `MODEL_ORGS` lists the orgs it runs for (`"*"` all, `""` none), and the model must be configured
-  (`modelOn`). `startExtraction(env, {org, caseId, docId, runId})` is for the pipeline run's end to call (stream B wires it with ProcessCase; nothing calls it yet). It ends by
-  starting `PROCESS_CASE` when that binding exists.
+  (`modelOn`). ProcessDocumentWorkflow's step `start extraction` calls `startExtraction(env, {org, caseId, docId, runId})`
+  (instance `ai-<run>`) after its own case merge, except for a document of another patient or one without
+  `identity.json`. It ends by starting `PROCESS_CASE` when that binding exists.
 - **Steps:**
   - `plan`;
   - `read p<n>` for each page that needs vision (`domain/extract/plan.ts`): redact, model, `/v1/compare`, then
@@ -397,6 +398,17 @@ and writes `<output_prefix>fragment-ai.json` for the case merge (contract: `docs
   listed as unread; the pipeline's fragment keeps their facts quarantined.
 - **A step whose retries run out** (busy endpoint, page reader down) leaves its page or part unread with code `busy`;
   the fragment is still written. A newer pipeline run of the document stops this one (`run_not_current`).
+- **Every step's code is kept in the fragment** (`outcomes`, `packages/domain` `AiOutcome`: `read`, `extract`,
+  `withheld`, with part, pages and code; codes only), because the Workflow's own step output expires. When a part or
+  page was not read (any code but `identity_conflict`, which the pipeline's identity alert covers), the fragment carries
+  the alert `ai_not_read` (kind `unclear`, subject the document, Fluent `alert-ai-not-read` with `document`, `pages`,
+  `scope` pages or image, `reason` from `aiReason`, `code`); the case merge copies it into the run, and the case view
+  shows it first, whatever the MDT question.
+- **Status for the documents tab:** `GET /documents/:id/pipeline` answers `ai` (`wire.ts` `AiStatus`: off, queued,
+  running, done, failed; items, unread and image pages, codes, reason and its code, `finished_at`) from `fragment-ai.json`, else from the
+  instance `ai-<run>`, else from why no instance was started (`identity_conflict`, `identity_unchecked`,
+  `not_started` two minutes after the run ended). `DocPipeline.vue` polls it until the AI part ends, then
+  `stores/cases.ts` `refreshCase` reads the case again until its run is at least as new as `finished_at`.
 - **Tests:** `test/extract-document.test.ts`.
 
 ## Diagnosing a case in production

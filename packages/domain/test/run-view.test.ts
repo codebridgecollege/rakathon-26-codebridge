@@ -10,6 +10,7 @@ import { fromFullExtraction, fromSyn } from "./old-view";
 import { warningEntries } from "../src/case-view";
 import type { ExtractionRun, Fact } from "../src/extraction/types";
 import { validateRun } from "../src/extraction/validate";
+import { alertId } from "../src/extraction/keys";
 import { alertArgs, factDisplay, factRefs, factText, fromRun, negationShown, type DocInfo } from "../src/run-view";
 
 import run10 from "../../../fixtures/data/runs/NO-010.json";
@@ -184,6 +185,14 @@ describe("case 10: the same view as before, from facts", () => {
     for (const r of ["mdt_question_missing", "original_report_missing", "suspicion_not_verified"]) expect(rel.has(r)).toBe(true);
     // The alert's key in the view and the history is its ID, not its position.
     expect(warningEntries(NEW.alerts).map((e) => e.i)).toEqual(flags.map((f) => f.id));
+  });
+
+  it("puts an alert that the AI did not read a document first, whatever the question, in a run the validator accepts", () => {
+    const run = runOf("NO-010");
+    run.alerts.push({ id: alertId({ rule: "ai_not_read", subject: "10_pacient" }), rule: "ai_not_read", subject: "10_pacient", kind: "unclear", facts: [], message: { id: "alert-ai-not-read", args: { document: "10_pacient", pages: "2", scope: "pages", reason: "identifier", code: "identifier_remains" } }, note: null });
+    const flag = fromExtraction("10_pacient.pdf", "NO-010", run, DOCS10).alerts!.flags.find((f) => f.rule === "ai_not_read");
+    expect(flag).toMatchObject({ kind: "unclear", relevant: true, message: { id: "alert-ai-not-read" } });
+    expect(validateRun(run).ok).toBe(true);
   });
 
   it("brief: today's sentences with a marker per fact, in order", () => {
