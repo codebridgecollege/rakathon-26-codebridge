@@ -159,6 +159,19 @@ describe("Dokumenty", () => {
     expect(on.get(".head .muted.small").text()).toBe("Zdroj: 2 nahraná PDF, 3 strany");
   });
 
+  // An upload keeps the uploader's file name ("patient_007.docx"), so the reading is asked for by the document's ID, not
+  // by a name derived from the file (case NO-112: the tab said "Stránka dokumentu není k dispozici").
+  it("asks for the reading of an upload by its document ID, not by its file name", async () => {
+    const c = uploadedCase();
+    c.extraction.documents[0] = { document_id: "up-1", sha256: null, parts: ["up-1/p0"] };
+    c.documents[0] = { ...c.documents[0]!, id: "up-1", file: "patient_007.docx" };
+    const s = setupPatient({ ...c, routes: { "/documents/up-1/pipeline": { run: { state: "done", label_cs: "Čtení bez AI" } } } });
+    useSessionStore().me!.features = { pipeline: true, keeps_uploads: false };
+    const w = mountInCase(TabDocuments, s);
+    await vi.waitFor(() => expect(w.text()).toContain("Přečíst znovu"));
+    expect(w.text()).not.toContain("Stránka dokumentu není k dispozici");
+  });
+
   it("shows the last reading and its readability warning", async () => {
     const run = { state: "done", label_cs: "Čtení bez AI", readability_cs: "špatná", readability_reasons_cs: ["šum"], verify_count: 3, lab_points: 4, lab_unclear: 1, readability_alert_cs: "Vyžádejte lepší kopii." };
     const s = setupPatient({ ...uploadedCase(), routes: { "/documents/S99_upload/pipeline": { run } } });

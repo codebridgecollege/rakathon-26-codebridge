@@ -62,7 +62,7 @@ export function providePatient(file: ComputedRef<string>, t: T): PatientCtx {
   const uploaded = computed<DocumentInfo[]>(() => {
     const e = entry.value;
     if (e.state !== "ready" || !e.data || cd.value?.documents) return [];
-    return e.data.documents.map((d) => ({ title_cs: d.file, file: d.file, pages: Array.from({ length: d.page_count ?? 0 }, (_, i) => i + 1) }));
+    return e.data.documents.map((d) => ({ title_cs: d.file, file: d.file, document_id: d.id, pages: Array.from({ length: d.page_count ?? 0 }, (_, i) => i + 1) }));
   });
   const wf = computed<Partial<CaseState>>(() => workflow.cases[p.value?.id ?? ""] ?? {});
   const edits = computed(() => {

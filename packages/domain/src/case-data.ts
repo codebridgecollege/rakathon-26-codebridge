@@ -29,7 +29,9 @@ export type Flag = Item & {
   based_on?: SourceRef[];
   relevant?: boolean;
 };
-export type DocumentInfo = Item & { title_cs: string; type?: string; date?: string | null; pages?: number[]; readability?: string; reason_cs?: string; file?: string; embedded_in_cs?: string };
+export type DocumentInfo = Item & { title_cs: string; type?: string; date?: string | null; pages?: number[]; readability?: string; reason_cs?: string; file?: string; embedded_in_cs?: string;
+  // The stored document's ID (an upload's file name is the uploader's own, so the ID cannot be derived from it).
+  document_id?: string };
 export type LabValue = Item & { code?: string; name_cs: string; value: string; unit?: string; reference_range?: string; out_of_range?: "high" | "low" | null; date?: string | null; source: SourceRef; certainty?: string; note?: string };
 export type LabDraw = Item & { date: string; time?: string; source: SourceRef };
 export type LabPoint = Item & { date: string; time?: string; value: string | null; out_of_range?: "high" | "low" | null; source: SourceRef; certainty?: string };
