@@ -61,6 +61,11 @@ POST /v1/labs               body: {"pages": [{"n", "text", "layer_text", "readab
   and "quote"). A page without readability_level counts as not readable: its points are unclear_ocr.
   Since 0.2.0 a line that starts like a lab sheet's code and has a value, a range or a lab unit is listed as
   lab_like_not_parsed even when OCR turned its letters into Czech capitals or lost its colon and brackets.
+  Since 0.3.0 inline lab lines of exported outpatient records are read too ("20/05/25 KREVNÍ OBRAZ: B_HGB: 131;
+  B_PLT: 250"): their draws carry "date_as_written" and, for a two-digit year, "year_note_cs"; their points carry
+  "panel_as_written" and "not_stated" (["unit", "reference_range"] as far as the line does not print them), and
+  unit, reference_range and the test's reference_low/high are then null. A test's "points" has one slot per draw,
+  null where the test was not measured.
 
 POST /v1/compare            body: {"pages": [{"n", "text", "words"}]}
   200 {"pages": [{"n": int, "verify": [{"vision", "start", "end", "tess", "conf", "box", "reason"}]}]}
@@ -98,6 +103,8 @@ POST /v1/parts              body: {"pages": [{"n", "text", "layer_text"?, "reada
   document starts inside it (FNO's lab panel under a report): "from"/"to" offsets say where (to.offset null =
   page end). title_cs and date_as_written are as printed, never invented; a labelled date that does not read
   as a date gives date null and certainty "verify". "unknown" is shown as "neurčeno" for the doctor to set.
+  Since 0.3.0 a visit heading line anywhere on a page ("Ambulantní vyšetření ze dne 27.03.2025 11:34") starts a
+  part with that title and date (date_kind "exam"), so an exported record of several visits is one part per visit.
   readability_level is the worst page level when every page of the part carries one, else null.
 
 POST /v1/identity           body: {"pages": [{"n", "text"}],

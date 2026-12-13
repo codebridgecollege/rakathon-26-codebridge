@@ -19,6 +19,23 @@ for lab tests: `S_CREAE`, `B_PLT`, `PT(KIDN)_EGFRCKDE`), section headings, and s
 - S_IDX* records are sample-quality indices: listed apart, never findings.
 - A test whose unit or reference range changes between draws is not merged into one trend row.
 - A line that looks like a lab result but does not parse is listed in `unparsed`, never dropped silently.
+
+Outpatient records exported from a hospital system (Word documents) write labs inline instead, one panel per
+line: a draw date in front, an optional panel name, then `CODE: value [unit]` items separated by ";"
+(`20/05/25 KREVNÍ OBRAZ: B_HGB: 131; B_PLT: 250`, `23.06.2025 Biochemie: S_KREA: 85 µmol/l; ...`). Such a
+line is read too, with these rules:
+
+- The date in front is the draw date, of the items on its own line only (never of a sheet record printed
+  later). It is kept as written (`date_as_written` on the draw); a two-digit year ("20/05/25") is read as 20yy
+  and the draw says so in `year_note_cs`; a 20yy in the future gives no date and a note to check. Lines with
+  the same date in one document are one draw.
+- A code needs its underscore, or (where OCR read it as a space) a lab code's prefix, so "PET CT: 4 cm" in a
+  dated note is not a test. A flag printed after the value ("7,2 H") is kept as the document's flag.
+- No reference range is printed, so none is given: `reference_range` is null and the point lists
+  "reference_range" in `not_stated`; a value without a unit has a null unit and "unit" in `not_stated`.
+  Nothing is filled in from another draw or a code list, and out_of_range is not computed.
+- Certainty follows the same rules as a printed sheet (second reading, confidence, readability). An item
+  that does not parse ("U_BIL: negat") is skipped up to the next ";" and its line is listed in `unparsed`.
 """
 
 import difflib
@@ -90,7 +107,8 @@ _UP = "A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ"
 _SEP_LIKE = r"[ _.\-„“\"'*]"
 _CODE_SEP = rf"(?<![\w(])[{_UP}]{{1,5}}(?:[(C][{_UP}]{{1,5}}\))?{_SEP_LIKE}{{1,4}}[{_UP}][{_UP}0-9]{{0,11}}"
 # An NČLP code with its underscore: "S_K", "PT(KIDN)_EGFRCKDE".
-_NCLP = r"(?<![\w(])[A-Z]{1,5}(?:\([A-Z]{1,5}\))?_[A-Z0-9]{1,12}"
+# Exported outpatient records write the name in mixed case ("S_Krea").
+_NCLP = r"(?<![\w(])[A-Z]{1,5}(?:\([A-Z]{1,5}\))?_[A-Z0-9][A-Za-z0-9]{0,11}"
 # What makes a line look like a lab result even when no record parsed: a reference range; an ASCII code-like token
 # (with or without a separator, "BMI: 24" included) or a garbled sheet code followed by a colon (or a dot OCR made
 # of it) and a number; or an NČLP code with its colon whatever the value ("U_BIL: negat", a qualitative value
@@ -101,7 +119,10 @@ LAB_LIKE = re.compile(r"\[\s*" + _NUM + r"\s*\.{1,4}|\.{2,4}\s*" + _NUM + r"\s*[
                       r"|(?<![\w(])[A-Z]{1,5}(?:[(C][A-Z]{1,5}\))?[ _.\-]{0,4}[A-Z][A-Z0-9]{0,11}\s*[:.]\s*"
                       + _NOT_DATE + r"[\dOlI]"
                       r"|" + _CODE_SEP + r"\s*[:.]\s*" + _NOT_DATE + r"[\dOlI]"
-                      r"|" + _NCLP + r"\s*:")
+                      r"|" + _NCLP + r"\s*:"
+                      # A mixed-case code whose underscore OCR read as a space ("S Krea: 78").
+                      r"|(?<![\w(])(?:[A-Z][ .\-][A-Z][a-z][A-Za-z0-9]{0,10}|[SBPU][ .\-][a-z][A-Za-z0-9]{0,2})\s*:\s*" + _NOT_DATE
+                      + r"[<>]?\s*[\dOlI]")
 # A line that starts with a lab sheet's code (after bullets or stray marks) is lab-like also when its colon and
 # square bracket are lost: an NČLP code and a number ("S_K 4,1", "S_CRP < 5"); a range opened with "(" and its
 # dots read as one dot or a space ("(2.9. 82"), but not a date ("CT HRUDNÍKU (2. 9. 2024)"); or a number followed
@@ -115,9 +136,142 @@ LAB_LIKE_AT_START = re.compile(
     r"|" + _CODE_SEP + r".{0,12}?(?:[\[(]\s*" + _NUM + r"(?:\s*\.{1,4}\s*|\s+)" + _NOT_YEAR + _NUM + r"(?!\s*\.\s*\d)"
     r"|\d(?:[.,]\d+)?\s*" + _LAB_UNIT + r"))")
 
+# Inline lab lines of exported outpatient records. The date may carry look-alike letters ("2O/05/25"): the line is
+# still read, and the draw date is marked unreadable instead of repaired.
+_INLINE_DATE = r"[\dOolI]{1,2}[./][ \t]?[\dOolI]{1,2}[./][ \t]?(?:[\dOolI]{4}|[\dOolI]{2})(?![\dOolI])"
+# These systems write codes in mixed case ("S_Krea", "U_pH"). Tesseract reads the underscore as a space ("S Krea");
+# such a code is taken only in a lab code's shape (_inline_code_ok), so "PET CT: 4 cm", "CT plic: 12 mm" or
+# "V Praze: 3" in a dated note is never a test.
+_ICODE = (r"(?P<code>(?P<pre>[A-Z]{1,5})(?P<grp>\([A-Z]{1,5}\))?(?P<sep>[ _.\-]{1,2})"
+          r"(?P<name>[A-Za-z][A-Za-z0-9]{0,11}))")
+_ICODE_AT = re.compile(_ICODE + r"[ \t]*:")
+_ICODE_LINE = re.compile(r"[ \t]*[A-Z]{1,5}(?:\([A-Z]{1,5}\))?[ _.\-]{1,2}[A-Za-z][A-Za-z0-9]{0,11}[ \t]*:")
+INLINE_HEAD = re.compile(
+    # A bullet or bold mark may stand before the date; the time may be written with a dot ("07.30").
+    r"^[ \t*\-•]*(?P<date>" + _INLINE_DATE + r")(?:[ \t]+(?P<time>\d{1,2}[:.]\d{2}))?[ \t]+"
+    # The panel name ("KREVNÍ OBRAZ", "Komentáře, výpočty") is optional and holds no digit, colon or ";". Whether a
+    # lab code follows is checked on the first item (_inline_heads).
+    r"(?:(?P<panel>[^\d\n:;]{2,40}?)[ \t]*:[ \t]*)?(?=[A-Z])", re.M)
+_FLAG = r"(?:[HL]|\*{1,2}|!|↑|↓)(?![^\s;])"
+# A unit token holds a character that is not a digit ("1 250" is a number with a thousands space, never the value 1
+# in the unit "250") and does not swallow the ";" that ends the item.
+_IUNIT_TOK = r"(?=[^\s;]*[^\d\s,.;])(?:[^\s\[\]:;]{1,4}|[^\s\[\]:;]*[/%^][^\s\[\]:;]*)"
+# A unit alone on the next line: a slash, power sign or percent with a letter ("10^9/l", "mmol/l", not a page
+# counter "1/2"), or a short unit without them that labs print.
+_WUNIT = r"(?:(?=[^\s;]*[A-Za-zµ%])[^\s\[\]:;]*[/%^][^\s\[\]:;]*|fl|fL|pg|g|%|IU|kU|mU|U|s|INR|ratio)(?![^\s;])"
+INLINE_ITEM = re.compile(
+    # A long line wraps once anywhere in an item (the PDF made of a Word file breaks lines at the page width).
+    r"[ \t]*(?:\n[ \t]*)?" + _ICODE + r"[ \t]*:[ \t]*(?:\n[ \t]*)?(?P<val>[<>]?" + _NUM + r")"
+    # A printed flag after the value is the document's mark, kept as such and never taken for the unit.
+    r"(?:[ \t]+(?P<flag>" + _FLAG + r"))?"
+    # A unit on the same line (one or two tokens, a flag after it is a flag), or a token alone on the next line that
+    # has a lab unit's shape (a wrapped unit). A line with more on it ("TK 130/80"), or a short word ("Plán", "RA"),
+    # is the next paragraph, not the unit.
+    r"(?:[ \t]+(?P<unit>" + _IUNIT_TOK + r"(?: (?!" + _FLAG + r")" + _IUNIT_TOK + r")?)(?:[ \t]+(?P<flag2>" + _FLAG + r"))?"
+    r"|[ \t]*\n[ \t]*(?P<wunit>" + _WUNIT + r"))?"
+    r"[ \t]*(?P<end>;|(?=\n)|\Z)")
+INLINE_YEAR_NOTE_CS = "Rok odběru je v dokumentu dvoumístný ({yy}); čten jako {yyyy}."
+INLINE_YEAR_FUTURE_CS = "Rok odběru je v dokumentu dvoumístný ({yy}) a jako 20{yy} by byl v budoucnosti; ověřte v originálu."
+
+
+def _inline_code_ok(g: dict) -> bool:
+    """A code with its underscore, or with a separator OCR made of it and either a prefix a lab code has and a name
+    that is not a lower-case word ("S ohledem: 2" is prose; "U pH" is a code), or a one-letter prefix and a name in
+    capitals ("X GFLM"; "V Praze: 3" is prose)."""
+    if g["sep"].startswith("_"):
+        return True
+    if g["pre"] in CODE_PREFIXES:
+        return g["name"][0].isupper() or len(g["name"]) <= 3
+    return len(g["pre"]) == 1 and len(g["name"]) >= 2 and g["name"].isupper()
+
+
+def _inline_date(raw: str) -> tuple[str | None, str | None]:
+    """(ISO date, note on the date) of an inline draw date as written. No ISO date when it is not a real date or
+    needed the look-alike map (O for 0), which is a misread to check, never repaired."""
+    if raw.translate(CONFUSABLE) != raw:
+        return None, None
+    d_raw, mo_raw, y_raw = (x.strip() for x in re.split(r"[./]", raw))
+    d, mo, y = int(d_raw), int(mo_raw), int(y_raw)
+    note = None
+    if len(y_raw) == 2:
+        # Read as 20yy, said on the draw. A year that would lie in the future is not moved to 19yy (a lab result
+        # from 1927 is no more likely): the date is left for the doctor to check.
+        if 2000 + y > date.today().year:
+            return None, INLINE_YEAR_FUTURE_CS.format(yy=y_raw)
+        y += 2000
+        note = INLINE_YEAR_NOTE_CS.format(yy=y_raw, yyyy=y)
+    try:
+        return date(y, mo, d).isoformat(), note
+    except ValueError:
+        return None, None
+
+
+def _inline_heads(text: str) -> list[dict]:
+    """The inline panel headers of a page: where each starts, its date and time as written, and its panel name. A
+    dated line counts only when a lab code with its colon comes first; whether its value parses is the items' business."""
+    out = []
+    for h in INLINE_HEAD.finditer(text):
+        first = _ICODE_AT.match(text, h.end())
+        if first is None or not _inline_code_ok(first.groupdict()):
+            continue
+        raw, tm = h.group("date"), h.group("time")
+        iso, note = _inline_date(raw)
+        end = h.end("time") if tm else h.end("date")
+        out.append({"at": h.start("date"), "head_end": h.end(), "raw": raw, "date": iso, "year_note": note,
+                    # Zero-padded, so "7:30" sorts before "10:15" on the same day.
+                    "time": f"{int(tm[:-3]):02d}:{tm[-2:]}" if tm else None,
+                    "panel": (h.group("panel") or "").strip() or None, "quote": text[h.start("date"):end],
+                    "start": h.start("date"), "end": end})
+    return out
+
+
+def _inline_items(text: str, head: dict, failed: list[int] | None = None) -> list[dict]:
+    """The items of one inline panel, from its header to the item that does not end with ";". An item that does
+    not parse is skipped to the next ";" on its own line, so one qualitative value ("U_BIL: negat") does not lose
+    the rest of the panel; its text stays uncovered and is listed as unparsed. The skip never crosses a line: the
+    next line may be another panel or prose."""
+    items, pos = [], head["head_end"]
+    while pos < len(text):
+        m = INLINE_ITEM.match(text, pos)
+        if m is None or not _inline_code_ok(m.groupdict()):
+            nl = text.find("\n", pos)
+            line_end = len(text) if nl < 0 else nl
+            rest = text[pos:line_end]
+            if not rest.strip():
+                if nl >= 0 and _ICODE_LINE.match(text, nl + 1):
+                    pos = nl + 1  # the panel wrapped after a ";": its next item opens the next line
+                    continue
+                break  # a ";" at the end of the panel's last line
+            if failed is not None:
+                failed.append(pos + len(rest) - len(rest.lstrip()))
+            semi = text.find(";", pos, line_end)
+            if semi < 0:
+                break
+            pos = semi + 1
+            continue
+        g = m.groupdict()
+        unit = g["unit"] or g["wunit"]
+        ends = [m.end("val")] + [m.end(k) for k in ("flag", "unit", "flag2", "wunit") if g[k]]
+        items.append({**g, "unit": unit, "flag": g["flag"] or g["flag2"], "start": m.start("code"), "end": max(ends),
+                      "val_start": m.start("val"), "val_end": m.end("val")})
+        if g["end"] != ";":
+            break
+        pos = m.end()
+    return items
+
+
+def inline_failures(text: str) -> list[int]:
+    """Offsets of inline panel items that did not parse."""
+    failed: list[int] = []
+    for h in _inline_heads(text):
+        _inline_items(text, h, failed)
+    return failed
+
 
 def _number(tok: str) -> tuple[float | None, bool]:
     """The number a token stands for and whether that needed the look-alike map (O for 0, l or I for 1)."""
+    if tok is None:  # an inline item prints no range
+        return None, False
     raw = tok.lstrip("<>")
     fixed = raw.translate(CONFUSABLE)
     try:
@@ -155,6 +309,18 @@ def parse_text(text: str) -> tuple[list[dict], list[dict], list[tuple[int, int]]
             "val_start": m.start("val"), "val_end": m.end("val"),
         })
         spans.append((m.start(), m.end()))
+    for h in _inline_heads(text):
+        spans.append((h["at"], h["head_end"]))  # the date and panel name are covered; an item that fails is not
+        for g in _inline_items(text, h):
+            code = g["pre"] + (g["grp"] or "") + "_" + g["name"]
+            records.append({
+                "code": code, "code_as_written": g["code"], "value": g["val"],
+                "bold": None,  # the inline form prints no mark the parser reads
+                "unit": g["unit"], "flag": g["flag"], "lo": None, "hi": None, "start": g["start"], "end": g["end"],
+                "val_start": g["val_start"], "val_end": g["val_end"], "panel": h["panel"], "head_at": h["at"],
+            })
+            spans.append((g["start"], g["end"]))
+    records.sort(key=lambda r: r["start"])  # in page order, so the second reading pairs by position
     for m in INDEX.finditer(text):
         g = m.groupdict()
         code = g["pre"] + (f"({g['grp'][1:-1]})" if g["grp"] else "") + "_" + g["name"]
@@ -225,12 +391,28 @@ def _draws(text: str) -> list[dict]:
                       "status": "ok" if iso else "unreadable",
                       "quote": text[h.start():end if iso else line_end], "start": h.start(), "end": end if iso else line_end})
         last_end = end
+    for h in _inline_heads(text):
+        # Keyed by the date read, so the same panel date in both readings confirms the draw. A date that does not
+        # read is keyed by what was written, so two readings of the same misread do not count as confirmation.
+        draws.append({"at": h["at"], "date": h["date"], "time": h["time"],
+                      "key": ("inline", h["date"], h["time"]) if h["date"] else None, "time_unreadable": False,
+                      "status": "ok" if h["date"] else "unreadable", "quote": h["quote"], "start": h["start"],
+                      "end": h["end"], "inline": True, "date_as_written": h["raw"], "year_note": h["year_note"]})
+    draws.sort(key=lambda d: d["at"])
     return draws
 
 
 def _draw_at(draws: list[dict], pos: int) -> dict | None:
     before = [d for d in draws if d["at"] < pos]
     return before[-1] if before else None
+
+
+def _draw_of(draws: list[dict], rec: dict) -> dict | None:
+    """The draw a record belongs to: an inline item to the date in front of its own line, a sheet record to the last
+    "Odběr:" header before it. An inline date never dates a sheet record printed after it."""
+    if "head_at" in rec:
+        return next((d for d in draws if d.get("inline") and d["at"] == rec["head_at"]), None)
+    return _draw_at([d for d in draws if not d.get("inline")], rec["start"])
 
 
 def _similar_code(a: str, b: str) -> bool:
@@ -246,6 +428,7 @@ def parse(pages: list[dict], doc_id: str | None = None, second_name: str = "text
     of record is the vision Markdown, whose bold marks the sheet's out-of-range print), optional doc_id}."""
     draws, raw_points, indices, unparsed = [], [], [], []
     had_draw: set = set()  # documents whose earlier page carried a draw header
+    inline_draws: dict[tuple, dict] = {}  # (document, date, time) -> the draw its inline panels share
     for pg in pages:
         n, text = pg["n"], pg.get("text") or ""
         second_text = pg.get("layer_text") or ""
@@ -269,14 +452,22 @@ def parse(pages: list[dict], doc_id: str | None = None, second_name: str = "text
         for d in page_draws:
             d["confirmed"] = bool(d["date"]) and same_headers
             d["confirmed"] = d["confirmed"] and not d["time_unreadable"]
-        if not page_draws or (records and records[0]["start"] < page_draws[0]["at"]):
+        sheet_records = [r for r in records if "head_at" not in r]
+        sheet_draws = [d for d in page_draws if not d.get("inline")]
+        if not page_draws or (sheet_records and (not sheet_draws or sheet_records[0]["start"] < sheet_draws[0]["at"])):
             # Results before any header on this page: their date is not on the page and is not guessed. When an
             # earlier page of the same document had a header, this is a continuation page, which is not a gap.
             page_draws.insert(0, {"at": -1, "date": None, "time": None, "key": None, "quote": None, "confirmed": False,
                                   "time_unreadable": False, "status": "previous_page" if did in had_draw else "missing"})
-        if any(d["status"] != "missing" and d["at"] >= 0 for d in page_draws):
+        # Only a sheet's "Odběr:" header dates results on the next page; an inline date covers its own line.
+        if any(d["status"] != "missing" and d["at"] >= 0 and not d.get("inline") for d in page_draws):
             had_draw.add(did)
         for d in page_draws:
+            # Inline panels of one date (blood count, biochemistry) are one draw, also across pages of a document.
+            shared = (did, d["date"], d["time"]) if d.get("inline") and d["date"] else None
+            if shared in inline_draws:
+                d["record"] = inline_draws[shared]
+                continue
             draw = {
                 # Date only when the time is not printed: never a made-up time, never "... None".
                 "datetime": (f"{d['date']} {d['time']}" if d["time"] else d["date"]) if d["date"] else None,
@@ -291,16 +482,22 @@ def parse(pages: list[dict], doc_id: str | None = None, second_name: str = "text
             if d["status"] == "missing":
                 draw["date_note_cs"] = f"Datum odběru {GAP_CS}."
             elif d["status"] == "unreadable":
-                draw["date_note_cs"] = DATE_UNREADABLE_CS
+                draw["date_note_cs"] = d.get("year_note") or DATE_UNREADABLE_CS
             elif d["status"] == "previous_page":
                 draw["date_note_cs"] = DATE_PREVIOUS_PAGE_CS
             elif d["time_unreadable"]:
                 draw["date_note_cs"] = "Čas odběru nečitelný, ověřte v originálu."
+            if d.get("inline"):
+                draw["date_as_written"] = d["date_as_written"]
+                if d["year_note"] and d["date"]:
+                    draw["year_note_cs"] = d["year_note"]
+            if shared:
+                inline_draws[shared] = draw
             d["record"] = draw
             draws.append(draw)
 
         for r, other in zip(records, paired):
-            d = _draw_at(page_draws, r["start"])
+            d = _draw_of(page_draws, r)
             reasons = []
             num, fixed_v = _number(r["value"])
             lo, fixed_lo = _number(r["lo"])
@@ -314,12 +511,12 @@ def parse(pages: list[dict], doc_id: str | None = None, second_name: str = "text
                     reasons.append("code_differs")
                 if other["value"] != r["value"]:
                     reasons.append("value_differs")
-                if other["unit"] != r["unit"] and not same_unit(r["unit"], other["unit"]):
+                if other["unit"] != r["unit"] and not (r["unit"] and other["unit"] and same_unit(r["unit"], other["unit"])):
                     reasons.append("unit_differs")
                 if (other["lo"], other["hi"]) != (r["lo"], r["hi"]):
                     reasons.append("range_differs")
             # Both readings can share a misread ("g/1", "10A9/1" in FNO's layer and in Tesseract alike).
-            if UNIT_DAMAGE.search(r["unit"]):
+            if UNIT_DAMAGE.search(r["unit"] or ""):
                 reasons.append("unit_damaged")
             if meta is None and not is_vision:
                 reasons.append("conf_unknown")  # Tesseract's text sent without its words: the confidence rule cannot run
@@ -331,7 +528,7 @@ def parse(pages: list[dict], doc_id: str | None = None, second_name: str = "text
                     reasons.append("low_conf")
             # A missing date shows as a gap on the draw; a date read once but not confirmed may be a wrong date.
             # The paired record must also sit under the same header in the second reading.
-            d2 = _draw_at(second_draws, other["start"]) if other is not None else None
+            d2 = _draw_of(second_draws, other) if other is not None else None
             if d["status"] == "unreadable":
                 reasons.append("draw_date_unreadable")
             elif d["status"] == "previous_page":
@@ -351,7 +548,8 @@ def parse(pages: list[dict], doc_id: str | None = None, second_name: str = "text
                 out = "high" if num > hi else "low" if num < lo else None
             quote = text[r["start"]:r["end"]]
             point = {
-                "value": r["value"], "unit": r["unit"], "reference_range": f"{r['lo']} ... {r['hi']}",
+                "value": r["value"], "unit": r["unit"],
+                "reference_range": f"{r['lo']} ... {r['hi']}" if r["lo"] is not None else None,
                 "out_of_range": out,
                 # Bold is visible only in the vision Markdown; Tesseract's text cannot tell, so null, not False.
                 "flagged_in_document": True if r["flag"] else r["bold"] if is_vision else None,
@@ -361,6 +559,10 @@ def parse(pages: list[dict], doc_id: str | None = None, second_name: str = "text
                 "code_as_written": r["code_as_written"],
                 "source": {"doc_id": did, "page": n, "quote": quote, "start": r["start"], "end": r["end"]},
             }
+            if "panel" in r:
+                # What the inline line does not print is said, so the view shows a gap and not an empty field.
+                point["panel_as_written"] = r["panel"]
+                point["not_stated"] = [f for f, v in (("unit", r["unit"]), ("reference_range", r["lo"])) if v is None]
             if other is not None and _flat(other_quote := second_text[other["start"]:other["end"]]) != _flat(quote):
                 point["readings"] = {"text_of_record": quote, second_name: other_quote}
             # Grouping into trend rows follows the second reading where there is one, so a unit misread in one
@@ -370,13 +572,28 @@ def parse(pages: list[dict], doc_id: str | None = None, second_name: str = "text
             if (other is not None and other["code"] != r["code"] and other["code"] in NAMES and r["code"] not in NAMES
                     and _similar_code(r["code"], other["code"])):
                 code = other["code"]  # a misread code ("S_CA190") is filed under the code the other reading has
-            raw_points.append({"code": code, "unit_key": _fold(ref["unit"]), "range_key": (_fold(ref["lo"]), _fold(ref["hi"])),
+            raw_points.append({"code": code, "unit_key": _fold(ref["unit"] or ""),
+                               "range_key": (_fold(ref["lo"] or ""), _fold(ref["hi"] or "")),
                                "lo": lo, "hi": hi, "num": num, "draw": d["record"], "point": point})
         for i in idx:
             indices.append({"code": i["code"], "code_as_written": i["code_as_written"], "value": i["value"], "flag": i["flag"],
                             "kind": "sample_quality_index",
                             "source": {"doc_id": did, "page": n, "quote": text[i["start"]:i["end"]], "start": i["start"], "end": i["end"]}})
-        unparsed += [{"n": n, "doc_id": did, **u} for u in unparsed_lines(text, spans)]
+        page_unparsed = unparsed_lines(text, spans)
+        # An inline item that did not parse ("U_BIL: negat") need not look like a number, so the lab-like rules may
+        # miss its line; the panel itself says it is a result, so its line is listed.
+        listed = {u["line_no"] for u in page_unparsed}
+        for pos in inline_failures(text):
+            line_no = text.count("\n", 0, pos) + 1
+            if line_no not in listed:
+                listed.add(line_no)
+                ls = text.rfind("\n", 0, pos) + 1
+                le = text.find("\n", pos)
+                page_unparsed.append({"line_no": line_no, "start": ls, "end": len(text) if le < 0 else le,
+                                      "reason": "lab_like_not_parsed",
+                                      "reason_cs": "Řádek vypadá jako laboratorní výsledek, ale nepodařilo se ho "
+                                                   "přečíst; ověřte v originálu."})
+        unparsed += [{"n": n, "doc_id": did, **u} for u in sorted(page_unparsed, key=lambda u: u["line_no"])]
         # A result only the second reading has may be one the text of record lost ("S_K: 6,9" Tesseract
         # dropped); it is listed with the other reading's quote, so it never vanishes.
         taken = {id(o) for o in paired if o is not None}
