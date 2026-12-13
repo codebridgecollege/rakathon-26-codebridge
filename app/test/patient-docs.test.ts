@@ -8,6 +8,7 @@ import { useOverlayStore } from "../app/stores/overlay";
 import { useSourceStore } from "../app/stores/source";
 import { useSessionStore } from "../app/stores/session";
 import { usePatientViewStore } from "../app/stores/patientView";
+import { useCasesStore } from "../app/stores/cases";
 import type { ExtractionDocument } from "@codebridge/api-client";
 import { mountInCase, setupPatient } from "./patient";
 import { docsOf, runOf } from "./helpers";
@@ -184,6 +185,61 @@ describe("Dokumenty, reading without AI", () => {
     const w2 = mountInCase(TabDocuments, s2);
     await vi.waitFor(() => expect(w2.text()).toContain("Přečíst znovu bez AI"));
     expect(w2.get(".note span[title]").text()).toBe("Čtení bez AI: čitelnost -, 1 místo k ověření; proti předem připraveným datům 5 shodných, - k ověření.");
+  });
+});
+
+describe("Dokumenty, the AI part", () => {
+  const done = { state: "done", label_cs: "Čtení bez AI", readability_cs: "dobrá", verify_count: 0 };
+  const ai = (o: Record<string, unknown>) => ({ state: "done", facts: 0, unread_pages: [], image_pages: [], codes: [], reason: null, finished_at: null, ...o });
+  const mountWith = (body: unknown, extra: Record<string, unknown> = {}) => {
+    const s = setupPatient({ ...uploadedCase(), routes: { "/documents/S99_upload/pipeline": body, ...extra } });
+    useSessionStore().me!.features = { pipeline: true, keeps_uploads: false };
+    return { w: mountInCase(TabDocuments, s), s };
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it("says how many items the AI found, and in red why it did not read a page", async () => {
+    const { w } = mountWith({ run: done, ai: ai({ facts: 2, unread_pages: [2], codes: ["budget_org"], reason: "budget" }) });
+    await vi.waitFor(() => expect(w.find("[data-ai=done]").exists()).toBe(true));
+    expect(w.get("[data-ai=done]").text()).toBe("AI: 2 údaje.");
+    expect(w.get("[data-ai=warn]").text()).toBe("AI nepřečetla strany 2. Vyčerpán limit AI pro tento den.");
+    expect(w.get("[data-ai=warn]").attributes("role")).toBe("alert");
+  });
+
+  it("never shows a document the AI did not read as processed: the reason, in red (case NO-112)", async () => {
+    const { w } = mountWith({ run: done, ai: ai({ state: "failed", unread_pages: [1], codes: ["identifier_remains"], reason: "identifier" }) });
+    await vi.waitFor(() => expect(w.find("[data-ai=warn]").exists()).toBe(true));
+    expect(w.get("[data-ai=warn]").text()).toBe("AI dokument nepřečetla. Dokument nebyl předán AI: v textu zůstal osobní údaj, který se nepodařilo skrýt.");
+    expect(w.find("[data-ai=done]").exists()).toBe(false);
+    // An unknown code is named, never hidden.
+    const { w: w2 } = mountWith({ run: done, ai: ai({ state: "failed", codes: ["not_started"], reason: "other" }) });
+    await vi.waitFor(() => expect(w2.find("[data-ai=warn]").exists()).toBe(true));
+    expect(w2.get("[data-ai=warn]").text()).toBe("AI dokument nepřečetla. AI dokument nepřečetla (kód not_started).");
+  });
+
+  it("follows the AI part to its end, then reads the case again once the run composed after it is there", async () => {
+    vi.useFakeTimers();
+    let polls = 0;
+    let reads = 0;
+    const T = "2026-12-13T10:00:05.000Z";
+    const { w } = mountWith(() => (++polls < 3 ? { run: done, ai: ai({ state: "running" }) } : { run: done, ai: ai({ facts: 1, finished_at: T }) }), {
+      // The first read still has the run from before the AI; the second the one composed after it.
+      "/cases/NO-010/extraction": () => ({ case_id: "NO-010", processing: "partial", run: { id: "r", producer: "pipeline", created_at: ++reads < 2 ? "2026-12-13T10:00:00.000Z" : T }, data: { ...runOf("NO-S01"), facts: [] }, documents: [] }),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.get("[data-ai=running]").text()).toBe("AI čte dokument…");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reads).toBe(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(w.get("[data-ai=done]").text()).toBe("AI: 1 údaj.");
+    // Read once at once, then again after a pause until the run is new enough; then no more.
+    expect(reads).toBe(1);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(reads).toBe(2);
+    expect(useCasesStore().readyData("10_pacient.pdf")?.extraction?.facts).toEqual([]);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(reads).toBe(2);
+    expect(polls).toBe(3);
   });
 });
 

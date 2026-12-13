@@ -12,6 +12,7 @@ import { reactive, ref } from "vue";
 import { ApiError, type Extraction, type PatientRow } from "@codebridge/api-client";
 import { EXTRACTION_SCHEMA } from "@codebridge/domain/extraction/types";
 import { useApi } from "../lib/api";
+import { usePatientsStore } from "./patients";
 
 // It bounds how much patient data one tab holds. A privacy-for-convenience trade-off: a larger cache would make
 // switching cases faster.
@@ -36,6 +37,20 @@ export type CaseEntry = {
 export type Guidance = { loading?: boolean; error?: { message_cs: string | null; message_id: string | null } } & Record<string, any>;
 
 const unprocessed = (p: Pick<PatientRow, "file" | "id">): CaseData => ({ file: p.file, id: p.id, extraction: null, documents: [] });
+
+// After a document's processing ends, the case merge composes the case run a few seconds later (ProcessCaseWorkflow,
+// with the brief where the model runs). The case is read again every REFRESH_MS until that run is there, at most
+// REFRESH_POLLS times; each read is a logged "case.data" access, so the bound keeps the log short.
+const REFRESH_MS = 3000;
+const REFRESH_POLLS = 30;
+
+// The reply's run in the screens' shape, or the error that refuses it: data is null (no run, or a run in the old
+// format) or a codebridge.extraction/2 run. Anything else is an error on the case, never data that merely looks valid.
+function dataOf(p: Pick<PatientRow, "file" | "id">, ex: Extraction): CaseData {
+  const d = ex.data ?? null;
+  if (d !== null && (typeof d !== "object" || d.schema !== EXTRACTION_SCHEMA || !Array.isArray(d.facts))) throw new ApiError("bad_shape", 200, null, "case-data-bad-shape");
+  return { file: p.file, id: p.id, extraction: d, documents: Array.isArray(ex.documents) ? ex.documents : [] };
+}
 
 export const useCasesStore = defineStore("cases", () => {
   const entries = reactive(new Map<string, CaseEntry>());
@@ -80,11 +95,16 @@ export const useCasesStore = defineStore("cases", () => {
       setReady(p.file, unprocessed(p));
       // Ready at once, with no run; the files uploaded to it are read from the server too, so the Dokumenty tab lists them
       // (before, a patient nothing had processed never showed what was uploaded).
+      // The list row may be older than the case: a run composed since (a document processed after the list loaded) is
+      // shown as soon as the reply has it, and the row learns the new processing level.
       return useApi()
         .extraction(p.id)
         .then((ex) => {
           const cur = entries.get(p.file);
-          if (cur && cur.state === "ready" && cur.data && cur.data.extraction === null && Array.isArray(ex.documents)) cur.data = { ...cur.data, documents: ex.documents };
+          if (!cur || cur.state !== "ready" || !cur.data || cur.data.extraction !== null) return;
+          const data = dataOf(p, ex);
+          cur.data = data.extraction ? data : { ...cur.data, documents: data.documents };
+          syncRow(p, ex);
         })
         .catch(() => {});
     }
@@ -100,11 +120,8 @@ export const useCasesStore = defineStore("cases", () => {
     let err: ApiError | null = null;
     try {
       const ex = await useApi().extraction(p.id);
-      const d = ex.data ?? null;
-      // All knowledge of the reply's shape sits here: data is null (no run, or a run in the old format) or a
-      // codebridge.extraction/2 run. Anything else is an error on the case, never data that merely looks valid.
-      if (d !== null && (typeof d !== "object" || d.schema !== EXTRACTION_SCHEMA || !Array.isArray(d.facts))) throw new ApiError("bad_shape", 200, null, "case-data-bad-shape");
-      data = { file: p.file, id: p.id, extraction: d, documents: Array.isArray(ex.documents) ? ex.documents : [] };
+      data = dataOf(p, ex);
+      syncRow(p, ex);
     } catch (x) {
       err = x instanceof ApiError ? x : new ApiError("network", 0, null, "api-error-network");
     }
@@ -117,6 +134,60 @@ export const useCasesStore = defineStore("cases", () => {
     } else {
       setReady(p.file, data!);
       evictOld();
+    }
+  }
+
+  // The list row's processing level from the case's reply, so a patient that was "none" when the list loaded shows its
+  // run in the list and on the next open, without reloading the whole list.
+  function syncRow(p: Pick<PatientRow, "id">, ex: Extraction) {
+    const row = usePatientsStore().byId(p.id);
+    if (row && typeof ex.processing === "string" && ex.processing && row.processing !== ex.processing) row.processing = ex.processing;
+  }
+
+  // Cases being read again after a document's processing, with the time the run they wait for must be newer than.
+  const refreshing = new Map<string, { since: string | null }>();
+
+  /**
+   * Reads a case again after one of its documents was processed (the reading without AI, or the AI part), without a
+   * loading state, until the reply holds a run composed at or after `since` (null: the next reply will do), then shows
+   * it. Only a case already loaded or failed is read: this never starts a first load (no prefetch). One loop per case;
+   * a call while one runs only moves its `since` later. A reply for a reset, evicted or reloaded entry is dropped.
+   */
+  async function refreshCase(p: Pick<PatientRow, "file" | "id">, since: string | null): Promise<void> {
+    const running = refreshing.get(p.file);
+    if (running) {
+      if (since && (!running.since || since > running.since)) running.since = since;
+      return;
+    }
+    const job = { since };
+    refreshing.set(p.file, job);
+    try {
+      for (let i = 0; i < REFRESH_POLLS; i++) {
+        const e = entries.get(p.file);
+        if (!e || (e.state !== "ready" && e.state !== "error")) return;
+        const gen = e.gen;
+        let data: CaseData | null = null;
+        let at = "";
+        try {
+          const ex = await useApi().extraction(p.id);
+          data = dataOf(p, ex);
+          at = ex.run?.created_at ?? "";
+          syncRow(p, ex);
+        } catch {
+          // A failed read keeps what is shown; the next round tries again.
+          data = null;
+        }
+        if (entries.get(p.file) !== e || e.gen !== gen) return;
+        const fresh = !job.since || at >= job.since;
+        // The last round shows what the server has, fresh or not: the merge may not run for this case at all.
+        if (data && (fresh || i === REFRESH_POLLS - 1)) {
+          setReady(p.file, data);
+          if (fresh) return;
+        }
+        await new Promise((r) => setTimeout(r, REFRESH_MS));
+      }
+    } finally {
+      refreshing.delete(p.file);
     }
   }
 
@@ -190,5 +261,5 @@ export const useCasesStore = defineStore("cases", () => {
     now = fn;
   }
 
-  return { entries, openFile, caseOf, stateOf, readyData, ensureCase, loadCase, retry, ensureGuidance, retryGuidance, caseFileOfDoc, evictOld, reset, setOpen, setClock };
+  return { entries, openFile, caseOf, stateOf, readyData, ensureCase, loadCase, refreshCase, retry, ensureGuidance, retryGuidance, caseFileOfDoc, evictOld, reset, setOpen, setClock };
 });

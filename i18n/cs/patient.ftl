@@ -392,6 +392,21 @@ patient-docs-pipe-diff-verify = {" "}k ověření
 patient-docs-pipe-diff-silent = { $n } jinak bez označení
 patient-docs-pipe-diff-missing = { $n } nenalezeno
 
+## The AI part of a document (ExtractDocumentWorkflow), next to the reading without AI
+patient-docs-ai-queued = AI dokument přečte, jakmile na něj přijde řada…
+patient-docs-ai-running = AI čte dokument…
+patient-docs-ai-done = { $n ->
+    [one] AI: { $n } údaj
+    [few] AI: { $n } údaje
+    [many] AI: { $n } údaje
+   *[other] AI: { $n } údajů
+}
+patient-docs-ai-off = AI není na serveru zapnutá.
+# Uses ai-not-read-reason (alerts.ftl) with the same $reason and $code.
+patient-docs-ai-failed = AI dokument nepřečetla. { ai-not-read-reason }
+patient-docs-ai-partial = AI nepřečetla strany { $pages }. { ai-not-read-reason }
+patient-docs-ai-image = AI nepřečetla obraz stran { $pages }; údaje z nich jsou z textového čtení. { ai-not-read-reason }
+
 ## Laboratoř
 
 patient-labs-title-values = Laboratoř · Hodnoty z dokumentu
