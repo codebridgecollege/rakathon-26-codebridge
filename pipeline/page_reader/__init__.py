@@ -7,4 +7,4 @@ standard-library parts (page_index, readability, labs, identity) run without ins
 """
 
 # Bumped when an output of any module changes, so stored pipeline runs can say which logic produced them.
-VERSION = "0.2.0"
+VERSION = "0.3.0"

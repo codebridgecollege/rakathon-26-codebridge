@@ -1,11 +1,12 @@
 """Lab parser against the hand-checked labs_series of the synthetic patients and FNO's patient 10 printout."""
 
+import json
 import re
 
 import pytest
 
 from conftest import LAB_PAGES, PAGES, compare_with_mock, mock_labs, page_input
-from page_reader import labs
+from page_reader import labs, page_index as pi
 
 COUNTS = {}  # filled per source, printed at the end of the session by test_report
 
@@ -300,3 +301,186 @@ def test_no_lab_line_vanishes_on_the_calibration_pages():
                 if no not in listed and CODE_LINE.search(rest):
                     missed.append((d.name, p.name, no))
     assert not missed, missed
+
+
+# ---------- inline lab lines of exported outpatient records (synthetic values) ----------
+
+INLINE = (
+    "Nález: KPS 90 %, bez otoků.\n"
+    "20/05/25 KREVNÍ OBRAZ: B_WBC: 4,1; B_HGB: 117; B_MCV:\n"
+    "91,4; B_PLT: 142\n"
+    "\n"
+    "20/05/25 Biochemie: S_Krea: 81; S_Urea: 5,9\n"
+    "23.06.2025 KREVNÍ OBRAZ: B_WBC: 3,6 10^9/l; B_HGB: 112 g/l; B_PLT: 96\n"
+    "10^9/l\n"
+    "23.06.2025 Moč chemicky: U_pH: 6,0; U_BIL: negat; U_GLU: 0\n"
+    "Plán: kontrola.\n"
+)
+
+
+def inline_page(text: str = INLINE, layer: str | None = None) -> dict:
+    # The vision engine needs no Tesseract words, so the certainty here rests on the second reading alone.
+    return {"n": 1, "text": text, "layer_text": text if layer is None else layer, "engine": "vision", "readability_level": "good"}
+
+
+def by_code(result: dict) -> dict:
+    return {(t["code"], p["date"]): p for t in result["tests"] for p in t["points"] if p}
+
+
+def test_inline_lines_give_dated_values_without_invented_ranges():
+    r = labs.parse([inline_page()], doc_id="rec.pdf")
+    pts = by_code(r)
+    # One draw per date: the blood count and biochemistry lines of 20/05/25 share it.
+    assert [(d["date"], d["date_as_written"]) for d in r["draws"]] == [("2025-05-20", "20/05/25"), ("2025-06-23", "23.06.2025")]
+    assert "dvoumístný (25); čten jako 2025" in r["draws"][0]["year_note_cs"]
+    assert "year_note_cs" not in r["draws"][1]
+    assert all(d["certainty"] == "documented" for d in r["draws"])
+    hgb = pts[("B_HGB", "2025-05-20")]
+    assert (hgb["value"], hgb["unit"], hgb["reference_range"], hgb["out_of_range"]) == ("117", None, None, None)
+    assert hgb["not_stated"] == ["unit", "reference_range"] and hgb["certainty"] == "documented"
+    assert hgb["panel_as_written"] == "KREVNÍ OBRAZ" and hgb["source"]["quote"] == "B_HGB: 117"
+    # An item wrapped after its colon, and a unit wrapped onto the next line.
+    assert pts[("B_MCV", "2025-05-20")]["value"] == "91,4"
+    assert pts[("B_PLT", "2025-06-23")]["unit"] == "10^9/l"
+    assert pts[("B_HGB", "2025-06-23")]["not_stated"] == ["reference_range"]
+    # Mixed-case codes stay as written.
+    assert pts[("S_Krea", "2025-05-20")]["value"] == "81"
+    # With and without a unit are two rows, never one trend.
+    assert len([t for t in r["tests"] if t["code"] == "B_HGB"]) == 2
+    assert all(t["reference_range"] is None and t["reference_low"] is None for t in r["tests"])
+    # The qualitative item does not parse; the items around it do, and its line is listed.
+    assert pts[("U_pH", "2025-06-23")]["value"] == "6,0" and pts[("U_GLU", "2025-06-23")]["value"] == "0"
+    assert [INLINE.split("\n")[u["line_no"] - 1][:10] for u in r["unparsed"]] == ["23.06.2025"]
+    assert r["counts"]["points"] == 11 and r["counts"]["unparsed"] == 1
+
+
+def test_inline_values_are_checked_against_the_second_reading():
+    layer = INLINE.replace("B_HGB: 117", "B_HGB: 177").replace("20/05/25 Biochemie", "21/05/25 Biochemie")
+    pts = by_code(labs.parse([inline_page(layer=layer)], doc_id="rec.pdf"))
+    assert "value_differs" in pts[("B_HGB", "2025-05-20")]["verify_reasons"]
+    assert "draw_date_unconfirmed" in pts[("S_Krea", "2025-05-20")]["verify_reasons"]
+    # A page not judged readable never gives a documented value.
+    page = inline_page() | {"readability_level": None}
+    assert all(p["certainty"] == "unclear_ocr" for p in by_code(labs.parse([page], doc_id="rec.pdf")).values())
+
+
+def test_inline_date_misread_or_impossible_is_not_repaired():
+    for line in ("2O/05/25 KREVNÍ OBRAZ: B_HGB: 117\n", "31/02/25 KREVNÍ OBRAZ: B_HGB: 117\n"):
+        r = labs.parse([inline_page(line)], doc_id="rec.pdf")
+        p = r["tests"][0]["points"][0]
+        assert p["date"] is None and "draw_date_unreadable" in p["verify_reasons"], line
+        assert r["draws"][0]["date_note_cs"] == labs.DATE_UNREADABLE_CS
+
+
+def test_inline_two_digit_year_in_the_future_is_left_to_check():
+    iso, note = labs._inline_date("15/03/98")
+    assert iso is None and "dvoumístný (98)" in note and "ověřte" in note
+    r = labs.parse([inline_page("15/03/98 KREVNÍ OBRAZ: B_HGB: 117\n")], doc_id="rec.pdf")
+    assert r["draws"][0]["date"] is None and r["draws"][0]["date_note_cs"] == note
+    assert labs._inline_date("1.2.2026") == ("2026-02-01", None)
+    assert labs._inline_date("20. 5. 2025") == ("2025-05-20", None)
+
+
+def test_inline_time_is_zero_padded_and_may_use_a_dot():
+    r = labs.parse([inline_page("20.05.2025 7.30 KO: B_HGB: 117\n20.05.2025 10:15 KO: B_HGB: 118\n")], doc_id="rec.pdf")
+    assert [d["time"] for d in r["draws"]] == ["07:30", "10:15"]
+
+
+def test_inline_skip_after_a_failed_item_stays_on_its_line():
+    text = ("23.06.2025 Moč chemicky: U_pH: 6,0; U_BIL: negat; U_GLU: negat\n"
+            "23.06.2025 Biochemie: S_K: 3,9 mmol/l; S_Krea: 85 µmol/l\n"
+            "28.08.2025 KO: B_HGB: 121; U_BIL: negat\nDoporučení: kontrola; S ohledem: 3\n")
+    r = labs.parse([inline_page(text)], doc_id="rec.pdf")
+    codes = [p["source"]["quote"].split(":")[0] for t in r["tests"] for p in t["points"] if p]
+    assert sorted(codes) == ["B_HGB", "S_K", "S_Krea", "U_pH"]  # each once, nothing from the prose line
+    assert by_code(r)[("S_K", "2025-06-23")]["panel_as_written"] == "Biochemie"
+    assert [u["line_no"] for u in r["unparsed"]] == [1, 3]
+
+
+def test_inline_date_never_dates_a_sheet_record_after_it():
+    text = "20/05/25 KREVNÍ OBRAZ: B_HGB: 117\nS_CREA: 85 µmol/l [44 ... 104]\n"
+    pts = by_code(labs.parse([inline_page(text)], doc_id="rec.pdf"))
+    assert pts[("S_CREA", None)]["date"] is None and ("B_HGB", "2025-05-20") in pts
+
+
+@pytest.mark.parametrize("text,code,value,unit,flag", [
+    ("20/05/25 Biochemie: S_GLU: 7,2 H\n", "S_GLU", "7,2", None, "H"),  # a printed flag is not a unit
+    ("20/05/25 Biochemie: S_GLU: 7,2 * mmol/l\n", "S_GLU", "7,2", "mmol/l", "*"),
+    ("20/05/25 Biochemie: S_Krea: 81\nTK 130/80\n", "S_Krea", "81", None, None),  # the next paragraph is no unit
+    ("20/05/25 KO: B_HGB: 112; B_MCV: 88,2\nfl\n", "B_MCV", "88,2", "fl", None),  # a unit wrapped alone
+    ("20/05/25 KO: B_HGB: 112; B_WBC: 4,1\n10^9/l\n", "B_WBC", "4,1", "10^9/l", None),
+    ("20/05/25 Biochemie: S_Krea: 81\nPlán\n", "S_Krea", "81", None, None),  # a short word is the next paragraph
+    ("20/05/25 Biochemie: S_Krea: 81\nRA\n", "S_Krea", "81", None, None),
+    ("20/05/25 Biochemie: S_Krea: 81\n1/2\n", "S_Krea", "81", None, None),  # a page counter
+    ("20/05/25 Biochemie: S_Bil: 9,1 µmol/l H\n", "S_Bil", "9,1", "µmol/l", "H"),  # a flag after the unit
+])
+def test_inline_units_and_flags(text, code, value, unit, flag):
+    p = by_code(labs.parse([inline_page(text)], doc_id="rec.pdf"))[(code, "2025-05-20")]
+    assert (p["value"], p["unit"], p["flag_as_written"]) == (value, unit, flag)
+    assert p["flagged_in_document"] is (True if flag else None)
+
+
+def test_inline_number_with_a_thousands_space_is_listed_not_cut():
+    r = labs.parse([inline_page("20/05/25 Biochemie: S_CA125: 1 250; S_Krea: 81\n")], doc_id="rec.pdf")
+    assert list(by_code(r)) == [("S_Krea", "2025-05-20")]
+    assert [u["reason"] for u in r["unparsed"]] == ["lab_like_not_parsed"]
+
+
+@pytest.mark.parametrize("line", [
+    "20/05/25 KO5: S_Na: 139; S_Krea: 78",  # a panel name with a digit: not read as a panel
+    "20/05/25 Biochemie: S_Na: 139 S_Krea: 78",  # a lost ";"
+    "S Krea: 78; S Na: 139",  # mixed-case codes without the date in front
+])
+def test_mixed_case_lab_lines_that_do_not_parse_are_listed(line):
+    r = labs.parse([inline_page(line + "\n")], doc_id="rec.pdf")
+    assert r["unparsed"] and r["unparsed"][0]["line_no"] == 1, r["counts"]
+
+
+@pytest.mark.parametrize("line", [
+    "Kontrola 20/05/25 v ambulanci.",  # a date not at the line start
+    "20/05/25 Pacientka přichází na kontrolu.",  # a dated note without codes
+    "20/05/25 CT: bez progrese",  # a colon after one word is no code
+    "02.09.2025 CT plic: 12 mm",  # an exam and its finding, not a lab code
+    "12.3.2024 PET CT: 4 cm",
+    "20/05/25 Kontrola: V Praze: 3",  # a one-letter word and a place name
+    "20/05/25 Pozn.: S ohledem: 2",
+])
+def test_dated_prose_is_not_an_inline_panel(line):
+    records, _, _ = labs.parse_text(line)
+    assert not records and not labs.inline_failures(line)
+
+
+def test_tesseract_reading_of_the_exported_record_sample():
+    """S05: Tesseract reads the PDF made of a Word file (underscores as spaces, "S CI" for S_Cl, "10^9/l" as
+    "1079/I"). Every value of the record is found, clear and equal to what we wrote, or marked for checking."""
+    d = SAMPLES / "S05_pacient"
+    expected = json.loads((SAMPLES.parents[1] / "expected/S05.json").read_text())["labs"]
+    pages = [{"n": n, "text": (d / f"p{n}.tess.txt").read_text(), "layer_text": (d / f"p{n}.layer.txt").read_text(),
+              "words": pi.tess_words(d / f"p{n}.tess.tsv"), "readability_level": "fair"} for n in (1, 2)]
+    r = labs.parse(pages, doc_id="S05_pacient")
+    got = {}
+    for t in r["tests"]:
+        for p in t["points"]:
+            if p:
+                got.setdefault((p["source"]["page"], p["date"], p["code_as_written"].replace(" ", "_")), []).append(p)
+    assert r["counts"]["points"] == len(expected) == 52
+    for e in expected:
+        key = (e["page"], e["date"], e["code"])
+        p = got.get(key) or got.get((e["page"], e["date"], e["code"].replace("l", "I")))
+        assert p and len(p) == 1, key
+        p = p[0]
+        if p["certainty"] == "documented":
+            assert (p["value"], p["unit"], p["reference_range"]) == (e["value"], e["unit"], None) or (
+                p["value"] == e["value"] and pi.same_unit(p["unit"], e["unit"])), (key, p)
+        else:
+            assert p["verify_reasons"], key
+    assert [d["date"] for d in r["draws"]] == ["2025-03-20", "2025-05-20", "2025-06-23", "2025-08-28"]
+    assert [u["reason"] for u in r["unparsed"]] == ["lab_like_not_parsed"]  # the urine line with "negat"
+
+
+def test_sheet_on_the_next_page_is_not_dated_by_an_inline_line():
+    pages = [inline_page("20/05/25 KO: B_HGB: 117\n"),
+             inline_page("S_CREA: 85 µmol/l [44 ... 104]\n") | {"n": 2}]
+    r = labs.parse(pages, doc_id="rec.pdf")
+    undated = [d for d in r["draws"] if d["date"] is None]
+    assert len(undated) == 1 and "neuvedeno v dostupné dokumentaci" in undated[0]["date_note_cs"]

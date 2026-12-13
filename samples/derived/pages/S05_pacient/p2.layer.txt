@@ -1,0 +1,32 @@
+činnostech. Krvácivé projevy neguje.
+Nález: KPS 80 %, na bércích drobné petechie nejsou, otoky nejsou.
+23.06.2025 KREVNÍ OBRAZ: B_WBC: 3,6 10^9/l; B_RBC: 3,91 10^12/l; B_HGB: 112 g/l;
+B_HCT: 0,34 l/l; B_PLT: 96 10^9/l
+23.06.2025 Biochemie: S_Na: 140 mmol/l; S_K: 3,9 mmol/l; S_Krea: 85 µmol/l; S_Urea: 5,1
+mmol/l; S_Bil: 18 µmol/l; S_ALT: 0,74 µkat/l
+23.06.2025 Moč chemicky: U_pH: 6,0; U_BIL: negat; U_GLU: negat
+Diagnostický souhrn
+Trombocytopenie G1 po 4. cyklu CAPOX, neuropatie G1 až G2.
+Diagnózy:
+C18.0 Zhoubný novotvar céka
+D69.5 Sekundární trombocytopenie
+G62.0 Polyneuropatie vyvolaná léky
+Doporučení: Odklad 5. cyklu o 1 týden, kontrolní krevní obraz za 7 dní u praktického lékaře.
+Oxaliplatinu redukovat na 75 %.
+Plán: Kontrola s výsledky odběru, pak 5. cyklus.
+Ambulantní vyšetření ze dne 02.09.2025 13:48
+Anamnéza: Po 8. cyklu, adjuvantní léčba ukončena 26.8.2025. Neuropatie G1 přetrvává,
+bolesti neguje.
+Nález: KPS 90 %, váha 66 kg, břicho bez rezistence.
+28.08.2025 KREVNÍ OBRAZ: B_WBC: 5,2 10^9/l; B_HGB: 121 g/l; B_PLT: 168 10^9/l
+28.08.2025 Biochemie: S_Krea: 79 µmol/l; S_Bil: 11 µmol/l; S_ALT: 0,45 µkat/l; S_CEA: 2,1
+µg/l
+Diagnostický souhrn
+Stav po adjuvantní chemoterapii CAPOX, bez známek recidivy. CT hrudníku a břicha
+vyžádáno, termín 15.9.2025, t.č. výsledek nemáme.
+Diagnózy:
+C18.0 Zhoubný novotvar céka
+G62.0 Polyneuropatie vyvolaná léky
+Doporučení: Dispenzarizace dle schématu, CEA à 3 měsíce.
+Plán: Kontrola s výsledkem CT za 3 týdny.
+MUDr. Pavel Jasanský, Onkologická ambulance

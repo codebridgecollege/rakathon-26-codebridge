@@ -175,6 +175,20 @@ describe("pipelineFragment and the document's identity", () => {
     expect(na.note).toBe("Na listu označeno „*“.");
   });
 
+  it("keeps the two-digit year of an inline lab line as written and says which unit and range the line does not print", () => {
+    const labs: ParsedLabs = {
+      draws: [{ date: "2025-05-20", time: null, source: { page: 1, quote: "20/05/25" }, certainty: "documented", requisition_quote: null }],
+      tests: [
+        { code: "B_HGB", reference_low: null, reference_high: null, points: [point("117", 1, { unit: null, reference_range: null, date: "2025-05-20", time: null, code_as_written: "B HGB", not_stated: ["unit", "reference_range"], source: { page: 1, quote: "B HGB: 117" } })] },
+      ],
+    };
+    const [hgb] = pipelineFragment({ ...base, labs, identity: [] }).facts as any[];
+    expect(hgb.date).toEqual({ as_written: "20/05/25", precision: "day", sort: "2025-05-20" });
+    expect(hgb.value).toMatchObject({ unit_as_written: null, unit: null, reference_range: null, reference_low: null, out_of_range: null, draw: { as_written: "20/05/25" } });
+    expect(hgb.not_stated).toEqual(["unit", "reference_range"]);
+    expect(hgb.certainty).toBe("clear");
+  });
+
   it("leaves out a fragment of another format and lists each part once", () => {
     const pl = pipelineFragment(base);
     const twice = { ...pl, producer: "ai" as const, facts: [], sources: [], alerts: [] };

@@ -254,16 +254,83 @@ Built-in cases to check the assistant against:
 - **Family history:** "matka karcinom prsu" is the mother's diagnosis
   (`subject: relative`), not the patient's.
 
+## S05_pacient: an outpatient record exported as a Word document
+
+Why it exists: users upload outpatient records exported from a hospital
+system as Word documents (.docx). The Worker turns them into a PDF of the
+text (`pipeline/page_reader/docx_pdf.py`), so the pipeline reads them like
+any PDF. Such a record holds several visits one after another, and writes
+labs inline instead of as a lab sheet. Before this sample the pipeline
+made one undated part of the whole record and read none of its lab
+values. The structure follows a record we were shown; every value, name
+and date here is invented.
+
+Patient: Zdeňka Hloušková (fictional), born 9.4.1956, insurer 111, no
+birth number. MUDr. Pavel Jasanský is fictional too.
+
+Story: adenocarcinoma of the caecum pT3 pN1a M0 after right
+hemicolectomy (14.1.2025), adjuvant CAPOX from 3/2025 with oxaliplatin
+neuropathy G1 and thrombocytopenia G1 after the 4th cycle (dose reduced),
+treatment finished 26.8.2025, CT requested for 15.9.2025 without a result
+yet.
+
+| Page | File | Document |
+|---|---|---|
+| 1-2 | `01-ambulantni-zaznam.md` | Four visits, each opened by a bold line "Ambulantní vyšetření ze dne <date> <time>" (27.03., 20.05., 25.06. and 02.09.2025), with sections Anamnéza, Nález, Diagnostický souhrn, Diagnózy, Doporučení, Plán |
+
+`S05_pacient.docx` is made from the Markdown file (one line per Word
+paragraph, `**...**` for a bold one) and `S05_pacient.pdf` from the .docx
+by the Worker's own conversion. Labs are written as the export prints
+them, one panel per line with the draw date in front and items separated
+by ";":
+
+- `20/03/25 KREVNÍ OBRAZ: B_WBC: 6,8; ...` and `20/05/25 Biochemie: S_Na:
+  138; ...`: a two-digit year, no units, no reference ranges, mixed-case
+  codes (`S_Krea`);
+- `20/05/25 DIF ANALYZÁTOR: ...` and `20/05/25 Komentáře, výpočty:
+  X_GFLM: 1,02`;
+- `23.06.2025 KREVNÍ OBRAZ: B_WBC: 3,6 10^9/l; ...` and `28.08.2025
+  Biochemie: S_Krea: 79 µmol/l; ...`: a full date and a unit after the
+  value;
+- `23.06.2025 Moč chemicky: U_pH: 6,0; U_BIL: negat; U_GLU: negat`:
+  qualitative values the parser does not read.
+
+Built-in cases to check the assistant against:
+
+- **One part per visit (wrong date):** four parts of type outpatient
+  report, dated 27.3., 20.5., 25.6. and 2.9.2025 by their headings; the
+  third runs over the page break. The record header above the first visit
+  belongs to the first part.
+- **Lab values from inline lines:** 52 values at four draws (20.3.,
+  20.5., 23.6., 28.8.2025). "20/05/25" stays as written and is read as
+  2025 with a note on the draw. No reference range is printed, so none is
+  shown ("neuvedeno v dostupné dokumentaci"); a value without a unit has
+  none.
+- **Visit date is not the draw date:** the visit of 25.06.2025 quotes labs
+  drawn 23.06.2025; no value takes the visit's date.
+- **Not dropped:** the urine line with "negat" is listed as unreadable;
+  its pH value (6,0) is read.
+- **Referral with no result:** the CT of 15.9.2025 is requested, "t.č.
+  výsledek nemáme".
+
+Pipeline check without an LLM (2026-12-13, local Tesseract 5.5.3):
+Tesseract reads the underscores as spaces (`B WBC`), `S_Cl` as `S CI`
+and `10^9/l` as `1079/I`. Of the 52 values 45 read the same in both
+readings and 7 are marked "ověřit" (the misread code and units); none
+differs without a mark.
+
 ## Expected outputs and the evaluation
 
 `expected/<case>.json` holds what the pipeline must produce for each case:
-S03 and S04 above, and S01, S02 and FNO's patient 10 as reference cases.
+S03, S04 and S05 above, and S01, S02 and FNO's patient 10 as reference cases.
 Each expectation names the failure case it tests (`failure_kind`: a
 critical fact left out, a wrong date, a negation read as positive, two
 patients mixed up, a missing report, a request without a result, a poor
 scan, or `reference`), and describes a fact or an alert in the extraction
 format (`docs/design/EXTRACTION-FORMAT.md`, `codebridge.extraction/2`)
-that must be present or absent. The format document names the value
+that must be present or absent. A document may also list the parts it
+must split into (`parts`: pages, type, title, date as checked against
+`page_reader.parts.split`); S05 does. The format document names the value
 fields of each fact kind only in prose, so the names the expectations use
 are listed in `VALUE_FIELDS` in `pipeline/eval.py`, and an expected file
 naming any other field fails to load; reconcile the two when the JSON
@@ -321,7 +388,14 @@ only S02_pacient>`): its name and birth number are blacked out, the date
 after "nar." is not (same rule limitation as below). The redaction script
 reads the synthetic patients' names from `fixtures/data/mock-case-S*.json`.
 
-S03 and S04 are evaluation cases, not demo patients: they have no fixture
+S05 is made from Word: `uv run scripts/render_docx_sample.py
+samples/S05_pacient/01-ambulantni-zaznam.md` writes the .docx and its
+PDF (set `PAGE_READER_FONT` to DejaVu Sans, the container's font, for the
+same layout), then `ocr_pages.py` with `--out samples/derived/pages`. Its
+`p<n>.truth.md` are copies of `p<n>.layer.txt`: the PDF is drawn from the
+text we wrote, so its text layer is that text.
+
+S03, S04 and S05 are evaluation cases, not demo patients: they have no fixture
 and are not in the app's page index. Their page readings go to
 `samples/derived/pages/` instead of `data/derived/pages/` (pass
 `--pages samples/derived/pages` to `render_samples.py` and

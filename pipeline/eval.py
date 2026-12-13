@@ -35,7 +35,8 @@ Outcomes per expectation:
 
 Expected file (`codebridge.eval-expected/1`):
     {"schema": ..., "case": "S03", "about": "...",
-     "documents": [{"document_id": "S03_pacient", "pages_dir": "samples/derived/pages/S03_pacient"}],
+     "documents": [{"document_id": "S03_pacient", "pages_dir": "samples/derived/pages/S03_pacient",
+                    "parts": [{"pages", "type", "date", ...}]}],   # optional: the split into parts, in order
      "reference_labs": "fixtures/data/mock-case-S01.json",   # optional: lab values of a prepared case
      "labs": [{"code", "page", "value", "unit", "date", "time"}],   # optional: lab values written out
      "lab_failure_kind": "poor_scan",              # failure kind of the lab points (default "reference")
@@ -48,6 +49,10 @@ A matcher is a value (equal), or {"in": [...]}, {"not_in": [...]}, {"regex": "..
 "ne" and "not_regex". Field names are checked against VALUE_FIELDS and the format's field lists on load.
 `source.<field>` matches against any of the fact's sources ("source.page", "source.quote"), and in an
 alert, `fact.<path>` against any of the alert's facts ("fact.date.sort").
+
+Expected parts are compared field by field with page_reader.parts.split over the stored Tesseract text, in order;
+the part count must match too. They count as "wrong_date": a split that misses a visit files its findings under
+another date.
 
 A lab point passes when the run has it exactly (clear, same value, unit, date and time), or marked for
 checking (certainty verify or unreadable, including a lab-like line that did not parse and resembles the
@@ -66,7 +71,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from page_reader import VERSION, labs, page_index, readability
+from page_reader import VERSION, labs, page_index, parts, readability
 from page_reader.page_index import same_unit
 
 REPO = Path(__file__).resolve().parents[1]
@@ -85,6 +90,7 @@ MARKED = ("verify", "unreadable")
 # (S_ALT/S_AST, S_CEA/S_CREAE) also pass this threshold, so lab points are assigned one to one, exact codes first,
 # then the best score (see assign_labs): a line can stand for one expected value only.
 SIMILAR_CODE = 0.75
+LOOK_ALIKE_UPPER = str.maketrans({"L": "1", "I": "1", "O": "0"})
 
 # The value fields the expected files may name, per fact kind. EXTRACTION-FORMAT.md lists them in prose ("Fact
 # kinds"); the JSON Schema in packages/domain will fix the exact names. Until then this is the one place that
@@ -146,7 +152,9 @@ def read_document(document_id: str, pages_dir: Path) -> dict:
         analysed.append({"n": n, **rd})
         lab_pages.append({"n": n, "text": text, "layer_text": layer, "words": words, "readability_level": rd["level"]})
     return {"document_id": document_id, "pages": analysed, "readability": readability.document(analysed),
-            "labs": labs.parse(lab_pages, doc_id=document_id), "texts": {p["n"]: p["text"] for p in lab_pages}}
+            "labs": labs.parse(lab_pages, doc_id=document_id), "texts": {p["n"]: p["text"] for p in lab_pages},
+            "parts": parts.split([{"n": p["n"], "text": p["text"], "readability_level": p["readability_level"]}
+                                  for p in lab_pages])["parts"]}
 
 
 def to_run(case_id: str, docs: list[dict]) -> dict:
@@ -167,7 +175,7 @@ def to_run(case_id: str, docs: list[dict]) -> dict:
         did, lab = doc["document_id"], doc["labs"]
         # The draw date as printed ("21.9.2026 07:40"), from the draw header the parser read; the ISO date is only
         # for sorting.
-        printed = {(d["date"], d["time"]): re.sub(r"^Odb\w*r:\s*", "", d["source"]["quote"])
+        printed = {(d["date"], d["time"]): d.get("date_as_written") or re.sub(r"^Odb\w*r:\s*", "", d["source"]["quote"])
                    for d in lab["draws"] if d["date"] and d["source"]}
         for t in lab["tests"]:
             for p in t["points"]:
@@ -190,7 +198,8 @@ def to_run(case_id: str, docs: list[dict]) -> dict:
                     },
                     "date": {"as_written": drawn, "precision": ("minute" if p["time"] else "day") if p["date"] else None,
                              "sort": p["date"]},
-                    "status": "documented", "negated": False, "not_stated": [] if p["date"] else ["draw"],
+                    "status": "documented", "negated": False,
+                    "not_stated": ([] if p["date"] else ["draw"]) + p.get("not_stated", []),
                     "origin": "document", "certainty": "verify" if verify else "clear",
                     "certainty_reason": {"code": p["verify_reasons"][0], "text": ", ".join(p["verify_reasons"])} if verify else None,
                     "codes": [{"system": "fno-local-lab", "code": t["code"], "assigned_by": "source"}],
@@ -326,7 +335,8 @@ def judge(e: dict, run: dict) -> tuple[str, str]:
 
 
 def _code_score(a: str, b: str) -> float:
-    fa, fb = re.sub(r"[^A-Z0-9]", "", a.upper()), re.sub(r"[^A-Z0-9]", "", b.upper())
+    # Upper case, then look-alike letters ("S_CI" read for S_Cl): the same line, misread, not another test.
+    fa, fb = (re.sub(r"[^A-Z0-9]", "", x.upper()).translate(LOOK_ALIKE_UPPER) for x in (a, b))
     return 1.0 if fa == fb else difflib.SequenceMatcher(None, fa, fb).ratio()
 
 
@@ -388,7 +398,8 @@ def judge_lab(p: dict, f: dict | None) -> tuple[str, str]:
     time = (f["date"]["as_written"] or "").split(" ")[1] if " " in (f["date"]["as_written"] or "") else None
     got = (v["value_as_written"], f["date"]["sort"], time)
     want = (p["value"], p.get("date"), p.get("time"))
-    unit_ok = v["unit"] == p["unit"] or same_unit(v["unit"], p["unit"])
+    # A unit the document does not print is null on either side; null against a unit is a difference.
+    unit_ok = v["unit"] == p["unit"] or (v["unit"] is not None and p["unit"] is not None and same_unit(v["unit"], p["unit"]))
     if got == want and unit_ok and f["codes"][0]["code"] == p["code"]:
         return "exact", f"{label}: {p['value']}"
     return "wrong", (f"{label}: shown clear as {f['codes'][0]['code']} {got[0]} {v['unit']} {got[1]} {got[2]}, "
@@ -512,6 +523,19 @@ def evaluate_case(spec: dict, ai_dir: Path | None = None) -> dict:
         outcome, detail = judge(e, run)
         results.append({"id": e["id"], "failure_kind": e["failure_kind"], "about": e["about"],
                         "outcome": _final(outcome, e), "detail": detail, "known_failure": e.get("known_failure")})
+    for d, doc in zip(spec["documents"], docs):
+        if "parts" not in d:
+            continue
+        got = doc["parts"]
+        for k, want in enumerate(d["parts"]):
+            g = got[k] if k < len(got) else None
+            diff = "no such part" if g is None else ", ".join(f"{f} {g.get(f)!r} not {v!r}" for f, v in want.items() if g.get(f) != v)
+            results.append({"id": f"{spec['case']}-part-{d['document_id']}-{k}", "failure_kind": "wrong_date",
+                            "about": f"part {k}: {want.get('type')} {want.get('date')} pages {want.get('pages')}",
+                            "outcome": "fail" if diff else "pass", "detail": diff, "known_failure": None})
+        results.append({"id": f"{spec['case']}-parts-{d['document_id']}-count", "failure_kind": "wrong_date",
+                        "about": f"{len(d['parts'])} parts", "outcome": "pass" if len(got) == len(d["parts"]) else "fail",
+                        "detail": f"{len(got)} parts", "known_failure": None})
     points = list(spec.get("labs", []))
     if spec.get("reference_labs"):
         points += reference_points(REPO / spec["reference_labs"])

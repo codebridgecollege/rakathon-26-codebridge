@@ -24,6 +24,15 @@ Rules, chosen so that a wrong split is visible rather than silent (CLAUDE.md, "C
   stays partial ("03/2024" is a month). A label whose date does not read as a date ("1112023",
   "13.40.1961") gives no date and "verify": a misread date is never repaired by guessing.
 - What no rule recognises is "unknown" ("neurčeno"): the doctor sets the type.
+- Outpatient records exported from a hospital system (Word documents) hold several visits, each opened by a
+  heading line of its own anywhere on a page: "Ambulantní vyšetření ze dne 27.03.2025 11:34". Such a line
+  starts an outpatient part dated by the heading's own date as the exam date. The line must hold an
+  outpatient title at its start, "ze dne", a date and a time, and nothing else: a report that cites an
+  earlier visit or document ("Ambulantní vyšetření ze dne 20.08.2026", "Histologické vyšetření ze dne ...")
+  prints no time, and is not split. A few lines of record header above the first visit (department,
+  patient, period) belong to that visit's part. A following page without a header that opens with one of a
+  visit's section labels (Anamnéza:, Nález:, Doporučení: ...) continues the visit as documented; the export
+  prints no page headers.
 
 Offsets in `evidence`, `from` and `to` point into each page's text; the output never carries text from the
 pages except the title and date strings themselves.
@@ -84,6 +93,21 @@ START_MARKS = re.compile(r"Č\.\s*(?:žádanky|biopsie)\s*:|Datum vyšetření\s
 LAB_SECTION = re.compile(r"^\s*(?:Stav materiálu|Sérum, plazma|Krevní obraz|Primární vzorek|Krev - |Moč)", re.M)
 MIN_LAB_RECORDS = 3  # one or two records can be values quoted in a report ("PLT 97"); a panel has more
 
+# A visit heading: a title, "ze dne", a date and a time, alone on its line (Markdown bold or a heading mark from a
+# vision transcription allowed). The time is what a system's record heading prints and a citation in a report's
+# body does not. The date may be OCR-damaged; parse_date then gives no date and "verify".
+VISIT = re.compile(r"^[ \t#*]*(?P<head>[^\W\d_][^\n]{2,60}?)[ \t*]+ze[ \t]+dne[ \t]+"
+                   r"(?P<date>[0-9OlI|]{1,2}[ \t]?[.,/][ \t]?[0-9OlI|]{1,2}[ \t]?[.,/][ \t]?[0-9OlI|]{2,4})"
+                   r"[ \t]+[0-9OlI]{1,2}[:.][0-9OlI]{2}[ \t*]*$", re.M)
+VISIT_TYPES = ("outpatient_report",)
+# Section labels of a visit; a page that opens with one continues the visit before it.
+# "Nález" and "Závěr" are left out: radiology and histology reports use them too.
+VISIT_SECTIONS = ("anamneza", "diagnosticky souhrn", "diagnozy", "doporuceni", "plan", "terapie", "medikace",
+                  "status praesens", "subj")
+# Lines of record header (department, patient, period) that may stand above the first visit in its part; more is
+# a document of its own.
+VISIT_PREAMBLE_LINES = 6
+
 # Labelled dates: (date kind, label). The kind says what the date is; each type prefers some kinds.
 DATE_LABELS = (
     ("draw", re.compile(r"\bOdběr\s*:", re.I)),
@@ -106,6 +130,7 @@ DEFAULT_KINDS = ("exam", "report", "draw", "operation", "discharge", "admission"
 DATE_VALUE = re.compile(r"[ \t]*([0-9OlI|]{1,2}[ \t]?[.,][ \t]?[0-9OlI|]{1,2}[ \t]?[.,][ \t]?[0-9OlI|]{2,4}"
                         r"|[0-9OlI]{1,2}/[0-9OlI]{4}|[0-9OlI|]{4,8})")
 FULL = re.compile(r"(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})")
+FULL_SLASH = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")  # "27/03/2025" in a visit heading
 FULL_COMMA = re.compile(r"(\d{1,2})[.,]\s?(\d{1,2})[.,]\s?(\d{4})")  # "14,9,2026": read, but a misread separator
 MONTH = re.compile(r"(\d{1,2})/(\d{4})")
 YEAR = re.compile(r"(?:19|20)\d{2}")
@@ -207,7 +232,7 @@ def parse_date(raw: str) -> tuple[str | None, str | None, bool]:
     does not read as a real date gives (None, None, False): it is damage, and the label is shown for
     checking. A date with commas for dots ("14,9,2026") is read but not clean."""
     raw = raw.strip()
-    for rx, clean in ((FULL, True), (FULL_COMMA, False)):
+    for rx, clean in ((FULL, True), (FULL_SLASH, True), (FULL_COMMA, False)):
         m = rx.fullmatch(raw)
         if m:
             d, mo, y = (int(x) for x in m.groups())
@@ -242,6 +267,33 @@ def _date(text: str, start: int, end: int, typ: str) -> dict | None:
     return None
 
 
+def _visits(text: str) -> list[dict]:
+    """The visit headings of a page: line offsets, the title's type and span, and the date as parsed."""
+    out = []
+    for m in VISIT.finditer(text):
+        t = _title_in(text, m.start("head"), m.end("head"))
+        # The title must open the heading: "Kontrola po CT ze dne ..." in a report's body is a citation.
+        if t is None or text[m.start("head"):t["start"]].strip() or t["type"] not in VISIT_TYPES:
+            continue
+        iso, written, clean = parse_date(m.group("date"))
+        out.append({"start": m.start(), "end": m.end(), "type": t["type"], "exact": t["exact"],
+                    "title": {"type": t["type"], "start": m.start("head"), "end": m.end("head"),
+                              "title": m.group("head").strip(" \t*"), "exact": t["exact"]},
+                    "date": {"kind": "exam", "date": iso, "as_written": written, "clean": clean,
+                             "start": m.start("date"), "end": m.end("date")}})
+    return out
+
+
+def _opens_with_section(text: str) -> bool:
+    lines = _lines(text)
+    first = fold(text[lines[0][0]:lines[0][1]]).lstrip(" \t*#") if lines else ""
+    return first.startswith(VISIT_SECTIONS)
+
+
+def _word_lines(text: str, start: int, end: int) -> int:
+    return sum(1 for s, e in _lines(text) if s >= start and e <= end)
+
+
 def _ends_open(text: str) -> bool:
     """The page's text stops mid-sentence: the last line with words ends without a sentence end."""
     lines = _lines(text)
@@ -269,6 +321,14 @@ class _Part:
         self.title = title
         self.evidence: list[dict] = []
         self.verify: list[str] = []  # why the part is "verify"; codes for tests, never shown with page text
+        self.visit: dict | None = None  # the visit heading that dates this part
+
+    def take_visit(self, n: int, v: dict) -> None:
+        self.visit, self.type, self.title = v, v["type"], v["title"]
+        self.verify = [r for r in self.verify if r != "type_unknown"]
+        self.evidence.append({"n": n, "start": v["title"]["start"], "end": v["title"]["end"], "what": "title"})
+        if not v["exact"]:
+            self.verify.append("title_approximate")
 
     def add(self, n: int) -> None:
         if n not in self.pages:
@@ -295,9 +355,25 @@ def split(pages: list[dict]) -> dict:
                 part.verify.append("no_header")
                 parts.append(part)
             continue
+        visits = _visits(text)
+        lines = _lines(text)
+        if visits and visits[0]["start"] == lines[0][0]:
+            # The page opens with a visit heading: a new visit starts here, whatever the previous page was.
+            v = visits.pop(0)
+            part = _Part(n, 0, v["type"], None)
+            part.take_visit(n, v)
+            parts.append(part)
+            cur = part
+            _visits_on_page(parts, n, text, visits)
+            cur = parts[-1]
+            _lab_part(parts, cur, n, text, max(v["end"], visits[-1]["end"] if visits else 0))
+            prev_text = text
+            continue
         header = _header(text)
         title = None
         for s, e in header:
+            if any(v["start"] <= s < v["end"] for v in visits):
+                continue  # a visit heading is handled below, where it may split the page
             title = _title_in(text, s, e)
             if title:
                 break
@@ -330,6 +406,8 @@ def split(pages: list[dict]) -> dict:
             cur.add(n)
             if continued:
                 pass  # the page says so itself
+            elif cur.visit and not title and not start_mark and _opens_with_section(text):
+                pass  # an exported record prints no page header; the visit's own sections run on
             elif title and cur.title and fold(title["title"]) == fold(cur.title["title"]):
                 cur.verify.append("repeated_header")  # same header may also start another report of the kind
             elif not title and (_ends_open(prev_text) or _starts_lower(text)):
@@ -337,21 +415,17 @@ def split(pages: list[dict]) -> dict:
             else:
                 cur.verify.append("continuation_unclear")
 
-        # A lab panel printed under the report text opens a lab part on this page.
-        if cur.type != "lab_results":
-            block = _lab_block(text, hz_end)
-            if block:
-                cur.end = {"n": n, "offset": block[0]}
-                lab = _Part(n, block[0], "lab_results", None)
-                lab.evidence.append({"n": n, "start": block[0], "end": block[1], "what": "type"})
-                parts.append(lab)
+        if visits:
+            _visits_on_page(parts, n, text, visits)
+            cur = parts[-1]
+        _lab_part(parts, cur, n, text, max(hz_end, visits[-1]["end"] if visits else 0))
         prev_text = text
 
     out = []
     for i, part in enumerate(parts):
         first = texts[part.start["n"]]
         end = part.end["offset"] if part.end["n"] == part.start["n"] and part.end["offset"] is not None else len(first)
-        d = _date(first, part.start["offset"], end, part.type)
+        d = part.visit["date"] if part.visit else _date(first, part.start["offset"], end, part.type)
         if d:
             part.evidence.append({"n": part.start["n"], "start": d["start"], "end": d["end"], "what": "date"})
             if not d["clean"]:
@@ -373,6 +447,37 @@ def split(pages: list[dict]) -> dict:
             "readability_level": worst(lv) if len(lv) == len(part.pages) else None,
         })
     return {"parts": out}
+
+
+def _visits_on_page(parts: list[_Part], n: int, text: str, visits: list[dict]) -> None:
+    """Split the page at each visit heading. After a visit, a heading opens the next one. Before the first visit,
+    a heading counts only in a record header that began on this page and has no labelled date of its own (an
+    outpatient report with "Datum vyšetření:" that cites an earlier visit is one report): under a short header
+    it is that part's own heading, under a longer one it opens a new part."""
+    for v in visits:
+        cur = parts[-1]
+        if cur.visit is None:
+            if (cur.start["n"] != n or cur.type not in (v["type"], "unknown")
+                    or _date(text, cur.start["offset"], v["start"], cur.type) is not None):
+                continue
+            if _word_lines(text, cur.start["offset"], v["start"]) <= VISIT_PREAMBLE_LINES:
+                cur.take_visit(n, v)
+                continue
+        cur.end = {"n": n, "offset": v["start"]}
+        part = _Part(n, v["start"], v["type"], None)
+        part.take_visit(n, v)
+        parts.append(part)
+
+
+def _lab_part(parts: list[_Part], cur: _Part, n: int, text: str, after: int) -> None:
+    """A lab panel printed under the report text opens a lab part on this page."""
+    if cur.type != "lab_results":
+        block = _lab_block(text, after)
+        if block:
+            cur.end = {"n": n, "offset": block[0]}
+            lab = _Part(n, block[0], "lab_results", None)
+            lab.evidence.append({"n": n, "start": block[0], "end": block[1], "what": "type"})
+            parts.append(lab)
 
 
 def _header_window(text: str) -> int:

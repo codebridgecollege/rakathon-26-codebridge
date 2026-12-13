@@ -40,8 +40,9 @@ export type DiffResult = "same" | "verify" | "silent" | "missing";
 // Every prepared value is found in the run (same code, draw date and time) and is either equal or marked "ověřit".
 // "silent" is a value the run reads differently without a mark: a pipeline failure the demo must show, never hide.
 export function diffLabs(prepared: PreparedPoint[], labs: Labs) {
-  const byKey = new Map<string, { test: Labs["tests"][number]; point: Labs["tests"][number]["points"][number] }[]>();
+  const byKey = new Map<string, { test: Labs["tests"][number]; point: NonNullable<Labs["tests"][number]["points"][number]> }[]>();
   for (const t of labs.tests) for (const x of t.points) {
+    if (!x) continue; // the test was not measured in this draw
     const k = `${t.code}|${x.date}|${x.time}`;
     byKey.set(k, [...(byKey.get(k) ?? []), { test: t, point: x }]);
   }
@@ -51,7 +52,8 @@ export function diffLabs(prepared: PreparedPoint[], labs: Labs) {
     if (got.length !== 1) return { ...base, run: null, result: "missing" as DiffResult };
     const { test, point } = got[0]!;
     if (point.certainty !== "documented") return { ...base, run: point.value, result: "verify" as DiffResult };
-    const same = point.value === p.value && sameUnit(String(point.unit ?? test.unit), p.unit) && sameRange(String(point.reference_range ?? test.reference_range), p.reference_range);
+    // A unit or range the document does not print is null; it compares as "" (the prepared side's empty value), not "null".
+    const same = point.value === p.value && sameUnit(point.unit ?? test.unit ?? "", p.unit) && sameRange(point.reference_range ?? test.reference_range ?? "", p.reference_range);
     return { ...base, run: point.value, result: (same ? "same" : "silent") as DiffResult };
   });
   const n = (r: DiffResult) => points.filter((x) => x.result === r).length;

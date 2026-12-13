@@ -118,8 +118,9 @@ export type ParsedLabs = {
     reference_high: number | null;
     points: (null | {
       value: string;
-      unit: string;
-      reference_range: string;
+      // Null when the document does not print it (an inline lab line of an exported outpatient record).
+      unit: string | null;
+      reference_range: string | null;
       out_of_range: "high" | "low" | null;
       flagged_in_document: boolean | null;
       flag_as_written?: string | null;
@@ -130,6 +131,7 @@ export type ParsedLabs = {
       code_as_written?: string;
       readings?: Record<string, string>;
       source: { page: number; quote: string };
+      not_stated?: string[];
     })[];
   }[];
 };
@@ -170,9 +172,10 @@ const VERIFY_CS: Record<string, string> = {
 // "7,42" and "7.42" are numbers; "<0,5" is a detection limit and "neg." a word, which no chart may plot.
 const numeric = (s: string): number | null => (/^\s*-?\d+(?:[.,]\d+)?\s*$/.test(s) ? Number(s.trim().replace(",", ".")) : null);
 
-// The draw's date as the sheet prints it ("10.3.2026 07:25"), cut out of the header quote, never rebuilt.
+// The draw's date as the sheet prints it ("10.3.2026 07:25", or "20/05/25" in front of an inline lab line), cut out
+// of the header quote, never rebuilt.
 function drawAsWritten(quote: string | null | undefined): string | null {
-  const m = /\d{1,2}\.\s?\d{1,2}\.\s?\d{4}(?:\s+\d{1,2}:\d{2})?/.exec(quote ?? "");
+  const m = /\d{1,2}\.\s?\d{1,2}\.\s?\d{4}(?:\s+\d{1,2}[:.]\d{2})?|\d{1,2}[./]\s?\d{1,2}[./]\s?\d{2}(?!\d)(?:\s+\d{1,2}[:.]\d{2})?|\d{1,2}\/\d{1,2}\/\d{4}(?:\s+\d{1,2}:\d{2})?/.exec(quote ?? "");
   return m ? m[0] : null;
 }
 
@@ -183,8 +186,8 @@ function drawDate(date: string | null, time: string | null, asWritten: string | 
 
 /**
  * The pipeline's fragment for one document: every lab value the parser found, as a lab_result fact with its passage;
- * a lab_result check (found, or not_run: the parser reads only FNO-format lab sheets, so it can never say a document
- * holds no lab values); the poor-copy alert when a page reads poor or empty; and the identity alert when a page shows
+ * a lab_result check (found, or not_run: the parser reads only FNO-format lab sheets and inline lab lines, so it can
+ * never say a document holds no lab values); the poor-copy alert when a page reads poor or empty; and the identity alert when a page shows
  * another patient, whose facts are quarantined (kept, never shown).
  */
 export function pipelineFragment(i: PipelineFragmentInput): Fragment {
@@ -261,7 +264,8 @@ export function pipelineFragment(i: PipelineFragmentInput): Fragment {
         date: drawDate(pt.date, pt.time, asWritten),
         status: "documented",
         negated: false,
-        not_stated: drawMissing ? ["draw"] : [],
+        // The parser names what an inline lab line does not print (unit, reference_range); the view shows a gap there.
+        not_stated: [...(drawMissing ? ["draw"] : []), ...(pt.not_stated ?? [])],
         origin: "document",
         certainty: verify ? "verify" : "clear",
         certainty_reason: verify ? { code: pt.verify_reasons?.[0] ?? "unclear_ocr", text: `${reasons.join("; ") || "hodnota přečtena nejistě"}; ověřte v originálu.` } : null,

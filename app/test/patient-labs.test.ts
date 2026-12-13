@@ -25,6 +25,18 @@ afterEach(() => {
 describe("Laboratoř, one undated panel", () => {
   const panel = (run = runOf("NO-010")) => setupPatient({ extraction: run, documents: docsOf("NO-010") });
 
+  it("shows a unit and range the document does not print as a gap, never an empty cell", () => {
+    const run = runOf("NO-010");
+    const crp = run.facts.find((f) => f.kind === "lab_result" && f.codes[0]?.code === "S_HSCRP")! as any;
+    Object.assign(crp.value, { unit: null, unit_as_written: null, reference_range: null, reference_low: null, reference_high: null });
+    const w = mountInCase(TabLabs, panel(run));
+    const cells = w.findAll("tbody tr")[0]!.findAll("td");
+    for (const k of [2, 3]) {
+      expect(cells[k]!.text()).toBe("-");
+      expect(cells[k]!.get(".gapq").attributes("title")).toBe("neuvedeno v dostupné dokumentaci");
+    }
+  });
+
   it("keeps value, unit and range as written, with the sheet's arrow, and draws no chart", () => {
     const w = mountInCase(TabLabs, panel());
     expect(w.get("h2").text()).toBe("Laboratoř · Hodnoty z dokumentu");

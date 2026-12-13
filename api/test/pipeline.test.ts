@@ -68,10 +68,14 @@ function kit({ inspect = () => Response.json({ page_count: 2, encrypted: false, 
       const src = (quote: string) => ({ doc_id: DOC, page: 1, quote, start: 0, end: quote.length });
       return Response.json({
         name_note: "x",
-        draws: [{ date: "2026-03-10", time: "07:25", source: src("Odběr: 10.3.2026 07:25"), certainty: "documented" }],
+        // Two draws, so each test has a null slot for the draw it was not measured in, as the parser writes it.
+        draws: [
+          { date: "2026-03-10", time: "07:25", source: src("Odběr: 10.3.2026 07:25"), certainty: "documented" },
+          { date: "2026-06-02", time: null, source: src("02.06.2026"), certainty: "documented", date_as_written: "02.06.2026" },
+        ],
         tests: [
-          { code: "B_HB", unit: "g/l", reference_range: "120 ... 160", points: [{ value: "108", unit: "g/l", reference_range: "120 ... 160", date: "2026-03-10", time: "07:25", certainty: "documented", out_of_range: "low", source: src("B_HB: 108 g/l [120 ... 160]") }] },
-          { code: "S_CEA", unit: "µg/l", reference_range: "0 ... 5", points: [{ value: "14,8", unit: "µg/l", reference_range: "0 ... 5", date: "2026-03-10", time: "07:25", certainty: "unclear_ocr", verify_reasons: ["disagree"], source: src("S_CEA: 14,8 µg/l [0 ... 5]") }] },
+          { code: "B_HB", unit: "g/l", reference_range: "120 ... 160", points: [{ value: "108", unit: "g/l", reference_range: "120 ... 160", date: "2026-03-10", time: "07:25", certainty: "documented", out_of_range: "low", source: src("B_HB: 108 g/l [120 ... 160]") }, null] },
+          { code: "S_CEA", unit: "µg/l", reference_range: "0 ... 5", points: [{ value: "14,8", unit: "µg/l", reference_range: "0 ... 5", date: "2026-03-10", time: "07:25", certainty: "unclear_ocr", verify_reasons: ["disagree"], source: src("S_CEA: 14,8 µg/l [0 ... 5]") }, null] },
         ],
         indices: [],
         unparsed: [],
