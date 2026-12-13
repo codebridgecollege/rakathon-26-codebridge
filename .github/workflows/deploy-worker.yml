@@ -24,6 +24,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # The jobs below run side by side: the type checks, the smaller suites and the build in one, the API suite in three
+  # shards and the browser suite in two, so a run waits for the slowest shard instead of the sum (about 7 minutes in
+  # one test job and one browser job, 2026-12-13).
   test:
     runs-on: ubuntu-24.04
     steps:
@@ -39,7 +42,6 @@ jobs:
         working-directory: api
         run: npm run types && git diff --exit-code src/worker-configuration.d.ts
       - run: npm run typecheck -w codebridge-api
-      - run: npm test -w codebridge-api
       # The case rules the Worker and the app import from packages/domain, with their own tests and the type check that
       # keeps runtime globals out of the package (the Worker's tsconfig would not catch them); then the typed client.
       - run: npm run typecheck -w @codebridge/domain
@@ -55,12 +57,34 @@ jobs:
         run: npm run stage
       - run: npm run size -w @codebridge/app
 
+  # The API suite (Vitest inside workerd), split by test file. One shard alone took about 3.5 minutes on a runner.
+  api-test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm test -w codebridge-api -- --shard=${{ matrix.shard }}/3
+
   # The browser suite (e2e/README.md) on four local Workers at once, each with its own seeded local D1 and R2. The job
   # gets no secrets: the Workers run without speech, model or pipeline keys, as the suite requires (it stops when
   # /api/health reports either), and nothing here talks to Cloudflare.
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Two runners, each with its own four Workers and half the specs (Playwright's --shard).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       E2E_WORKERS: "4"
       WRANGLER_SEND_METRICS: "false"
@@ -110,12 +134,12 @@ jobs:
           key: e2e-seed-${{ runner.os }}-${{ hashFiles('package-lock.json', 'api/migrations/**', 'api/seed/seed.py', 'pipeline/extraction_format/**', 'packages/domain/schema/**', 'fixtures/**', 'data/derived/**', 'data/rakathon-26/**', 'samples/**') }}
       # Seeds one local state, copies it per Worker, starts the Workers, runs the suite and stops them.
       - name: Browser suite
-        run: npm --prefix e2e run test:parallel
+        run: npm --prefix e2e run test:parallel -- --shard=${{ matrix.shard }}/2
       - name: Upload the report, traces and Worker logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             e2e/playwright-report/
             e2e/test-results/
@@ -123,7 +147,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    needs: [test, e2e]
+    needs: [test, api-test, e2e]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/backend')
     runs-on: ubuntu-24.04
     defaults:
