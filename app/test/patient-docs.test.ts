@@ -217,6 +217,24 @@ describe("Dokumenty, the AI part", () => {
     expect(w2.get("[data-ai=warn]").text()).toBe("AI dokument nepřečetla. AI dokument nepřečetla (kód not_started).");
   });
 
+  it("follows a new reading started over a finished one with the AI off, instead of stopping at the old run", async () => {
+    vi.useFakeTimers();
+    let started = false;
+    let polls = 0;
+    const { w } = mountWith(() => (started && ++polls < 2 ? { run: { state: "running", stage_cs: "OCR" }, ai: ai({ state: "off" }) } : { run: done, ai: ai({ state: "off" }) }), {
+      "/documents/S99_upload/process": () => ((started = true), [201, { data: { run_id: "pl-2", state: "queued" } }]),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.get("[data-ai=off]").text()).toBe("AI není na serveru zapnutá.");
+    await w.findAll("button").find((b) => b.text() === "Přečíst znovu bez AI")!.trigger("click");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(w.text()).toContain("Čte se (OCR)…");
+    expect(w.findAll("button").find((b) => b.text() === "Čtu…")!.attributes("disabled")).toBeDefined();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(w.findAll("button").some((b) => b.text() === "Přečíst znovu bez AI")).toBe(true);
+    expect(polls).toBe(2);
+  });
+
   it("follows the AI part to its end, then reads the case again once the run composed after it is there", async () => {
     vi.useFakeTimers();
     let polls = 0;

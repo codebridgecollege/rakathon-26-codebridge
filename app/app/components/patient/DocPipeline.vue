@@ -80,13 +80,15 @@ async function start() {
     error.value = errorText($t, e);
     return;
   }
-  await poll(mine);
+  // The run shown is the previous one: the new run has not ended, whatever the old one says.
+  await poll(mine, false);
 }
 
 // Polls until the run and the AI part after it end, or about fifteen minutes pass; each poll is a logged read. The
-// button comes back as soon as the reading without AI ends; the AI part is followed on.
-async function poll(mine: number) {
-  let runSettled = !!run.value && finished(run.value);
+// button comes back as soon as the reading without AI ends; the AI part is followed on. `runEnded`: the run followed
+// has already ended (only its AI part is left).
+async function poll(mine: number, runEnded: boolean) {
+  let runSettled = runEnded;
   let aiFollowed = aiPending(ai.value);
   for (let i = 0; i < POLLS; i++) {
     await new Promise((r) => setTimeout(r, i < POLLS_FAST ? POLL_MS : POLL_SLOW_MS));
@@ -125,7 +127,7 @@ async function init() {
   const r = await load();
   if (mine !== gen || !r || (finished(r) && !aiPending(ai.value))) return;
   busy.value = !finished(r);
-  await poll(mine);
+  await poll(mine, finished(r));
 }
 
 onMounted(() => void init());
