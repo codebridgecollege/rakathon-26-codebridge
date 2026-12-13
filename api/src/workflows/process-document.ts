@@ -249,8 +249,9 @@ export class ProcessDocumentWorkflow extends WorkflowEntrypoint<Env, ProcessDocu
           // Sources name the uploaded file, so the source view opens the page the value was read from.
           const withFile = JSON.parse(JSON.stringify(l).replaceAll(`"doc_id":${JSON.stringify(p.docId)}`, `"doc_id":${JSON.stringify(p.docId)},"file":${JSON.stringify(`${p.docId}.pdf`)}`)) as Labs;
           await putJson(this.env, `${run.output_prefix}labs.json`, withFile);
-          const points = l.tests.reduce((s, t) => s + t.points.length, 0);
-          const unclear = l.tests.reduce((s, t) => s + t.points.filter((x) => x.certainty !== "documented").length, 0);
+          // A test's points hold one slot per draw, null where the test was not measured in that draw.
+          const points = l.tests.reduce((s, t) => s + t.points.filter((x) => x).length, 0);
+          const unclear = l.tests.reduce((s, t) => s + t.points.filter((x) => x && x.certainty !== "documented").length, 0);
           await orgStmt(this.env.DB, p.org, "UPDATE pipeline_runs SET lab_points = ?1, lab_unclear = ?2, updated_at = ?3 WHERE org_id = ?org AND id = ?4", points, unclear, iso(), p.runId).run();
           return { tests: l.tests.length, points, unclear, unparsed: l.unparsed.length };
         }),

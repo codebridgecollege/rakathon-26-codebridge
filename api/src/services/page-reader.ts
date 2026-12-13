@@ -113,8 +113,10 @@ export type PageRecord = {
   unreadable?: Unreadable[];
 };
 export type Readability = { level: "good" | "fair" | "poor" | "empty"; reasons_cs: string[]; metrics: Record<string, unknown> };
-export type LabPoint = { value: string; certainty: "documented" | "unclear_ocr"; date: string | null; time: string | null; unit?: string; reference_range?: string; [k: string]: unknown };
-export type LabTest = { code: string; unit: string; reference_range: string; points: LabPoint[]; [k: string]: unknown };
+// An inline lab line (an exported outpatient record) prints no reference range and sometimes no unit: those are null.
+export type LabPoint = { value: string; certainty: "documented" | "unclear_ocr"; date: string | null; time: string | null; unit?: string | null; reference_range?: string | null; [k: string]: unknown };
+// One point slot per draw of the document, null where the test was not measured in that draw.
+export type LabTest = { code: string; unit: string | null; reference_range: string | null; points: (LabPoint | null)[]; [k: string]: unknown };
 export type Labs = { draws: unknown[]; tests: LabTest[]; indices: unknown[]; unparsed: unknown[]; counts: Record<string, number> };
 
 export type RedactionHit = { reason: string; box: [number, number, number, number] };

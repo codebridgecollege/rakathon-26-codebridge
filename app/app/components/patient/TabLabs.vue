@@ -63,8 +63,9 @@ const firstPage = computed<SourceRef | null>(() => (first.value ? (first.value.s
         <tbody>
           <tr v-for="(t, ti) in ser.tests" :key="`${ti}|${t.code}`" :class="['click', t === sel ? 'sel' : '']" @click="pick(t)">
             <td><b lang="cs">{{ t.name_cs }}</b> <span class="muted small" lang="cs">{{ t.code }}</span></td>
-            <td lang="cs">{{ t.unit }}</td>
-            <td class="num" lang="cs">{{ t.reference_range }}</td>
+            <!-- A unit or range the document does not print is a gap, shown as such, never an empty cell. -->
+            <td lang="cs"><template v-if="t.unit">{{ t.unit }}</template><Gap v-else /></td>
+            <td class="num" lang="cs"><template v-if="t.reference_range">{{ t.reference_range }}</template><Gap v-else /></td>
             <template v-for="(d, j) in ser.draws" :key="j">
               <td v-if="pointAt(t, d)?.value != null" class="v"><button data-src :class="['linkbtn', 'labv', flag(pointAt(t, d)!.out_of_range)]" :title="quoteTip(pointAt(t, d)!.source)" :aria-label="valueLabel(t, d, pointAt(t, d)!.value!)" @click.stop="c.openSource(pointAt(t, d)!.source)"><span lang="cs">{{ pointAt(t, d)!.value }}</span>{{ arrow(pointAt(t, d)!.out_of_range) }}</button><template v-if="pointAt(t, d)!.certainty && pointAt(t, d)!.certainty !== 'documented'"><template v-for="tag in tagsOf(pointAt(t, d)!)" :key="tag"><span v-if="tag === 'negated'" class="tag neg">{{ $t("patient-tag-negated") }}</span><span v-else-if="tag === 'ocr'" class="tag ocr">{{ $t("patient-tag-ocr") }}</span><span v-else class="tag obs">{{ $t("patient-tag-inferred") }}</span></template></template></td>
               <td v-else class="v"><Gap /></td>
@@ -74,7 +75,7 @@ const firstPage = computed<SourceRef | null>(() => (first.value ? (first.value.s
       </table>
     </div>
     <div v-if="sel" style="margin-top:14px">
-      <div class="row spread"><h3><span lang="cs">{{ sel.name_cs }}</span> <span class="muted small">(<span lang="cs">{{ sel.unit }}</span>)</span></h3><span class="muted small">{{ $t("patient-labs-pick-hint") }}</span></div>
+      <div class="row spread"><h3><span lang="cs">{{ sel.name_cs }}</span> <span v-if="sel.unit" class="muted small">(<span lang="cs">{{ sel.unit }}</span>)</span></h3><span class="muted small">{{ $t("patient-labs-pick-hint") }}</span></div>
       <LabChart :t="sel" :draws="ser.draws" />
     </div>
   </section>
@@ -97,8 +98,8 @@ const firstPage = computed<SourceRef | null>(() => (first.value ? (first.value.s
           <tr v-for="(l, i) in labs" :key="i">
             <td><SrcWrap v-if="oneSrc" :r="l.source"><span lang="cs">{{ l.name_cs }}</span> <span class="muted small" lang="cs">{{ l.code || "" }}</span></SrcWrap><template v-else><span lang="cs">{{ l.name_cs }}</span> <span class="muted small" lang="cs">{{ l.code || "" }}</span></template><Marks :f="l" /></td>
             <td class="num" :style="valueStyle(l)"><span lang="cs">{{ l.value }}</span> {{ l.out_of_range === "high" ? "↑" : l.out_of_range === "low" ? "↓" : "" }}</td>
-            <td lang="cs">{{ l.unit }}</td>
-            <td class="num" lang="cs">{{ l.reference_range }}</td>
+            <td lang="cs"><template v-if="l.unit">{{ l.unit }}</template><Gap v-else /></td>
+            <td class="num" lang="cs"><template v-if="l.reference_range">{{ l.reference_range }}</template><Gap v-else /></td>
             <td v-if="!oneDate" class="muted"><span v-if="l.date" lang="cs">{{ l.date }}</span><Gap v-else /></td>
             <td v-if="!oneSrc"><button class="linkbtn small" data-src @click="c.openSource(l.source)">{{ l.source.nis ? $t("patient-src-nis") : $t("patient-labs-row-source", { page: String(l.source.page) }) }}</button></td>
           </tr>
