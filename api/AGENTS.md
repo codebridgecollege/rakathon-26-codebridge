@@ -388,7 +388,7 @@ and writes `<output_prefix>fragment-ai.json` for the case merge (contract: `docs
   `scope` pages or image, `reason` from `aiReason`, `code`); the case merge copies it into the run, and the case view
   shows it first, whatever the MDT question.
 - **Status for the documents tab:** `GET /documents/:id/pipeline` answers `ai` (`wire.ts` `AiStatus`: off, queued,
-  running, done, failed; items, unread pages, codes, reason, `finished_at`) from `fragment-ai.json`, else from the
+  running, done, failed; items, unread and image pages, codes, reason and its code, `finished_at`) from `fragment-ai.json`, else from the
   instance `ai-<run>`, else from why no instance was started (`identity_conflict`, `identity_unchecked`,
   `not_started` two minutes after the run ended). `DocPipeline.vue` polls it until the AI part ends, then
   `stores/cases.ts` `refreshCase` reads the case again until its run is at least as new as `finished_at`.
