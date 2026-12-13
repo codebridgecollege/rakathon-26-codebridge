@@ -13,6 +13,7 @@ import {
   PAGE_SIZE,
   activeFilterCount,
   ageOf,
+  columnValue,
   columnValues,
   filterPatients,
   pageRange,
@@ -50,6 +51,13 @@ const text = useListText();
 const colOpen = ref<FilterColumn | null>(null);
 
 const titles = computed<Record<FilterColumn, string>>(() => ({
+  id: $t("patients-col-id"),
+  patient: $t("patients-col-patient"),
+  rc: $t("patients-col-rc"),
+  age: $t("patients-col-age"),
+  team: $t("lists-team-filter"),
+  diagnosis: $t("patients-col-diagnosis"),
+  submitted: $t("patients-col-submitted"),
   owner: $t("patients-col-owner"),
   dept: $t("patients-col-dept"),
   slot: $t("patients-col-slot"),
@@ -57,44 +65,73 @@ const titles = computed<Record<FilterColumn, string>>(() => ({
 }));
 
 function valueLabel(key: FilterColumn, code: string): string {
-  if (key === "dept") return code || "-";
+  if (key === "team") return teamName(code) || "-";
+  if (key === "submitted" && code) return text.date(code);
+  if (!code && key !== "slot") return "-";
   if (key === "slot") return code ? text.dayYear(code) : $t("lists-slot-none");
   if (key === "status") return text.statusLabel(code);
   return code;
 }
 // Each column's choices over all rows, ordered by what the user reads.
+const collator = new Intl.Collator("cs", { numeric: true, sensitivity: "base" });
 const choices = computed(() =>
   Object.fromEntries(
     FILTER_COLUMNS.map((k) => [
       k,
-      columnValues(k, patients.rows)
+      columnValues(k, teamRows.value)
         .map((code) => ({ code, label: valueLabel(k, code) }))
-        .sort((a, b) => a.label.localeCompare(b.label, "cs")),
+        .sort((a, b) => k === "slot" || k === "submitted" ? a.code.localeCompare(b.code) : collator.compare(a.label, b.label)),
     ]),
   ) as Record<FilterColumn, { code: string; label: string }[]>,
 );
 
-// The team column only when several teams are on screen; choosing one team makes it redundant.
-const showTeam = computed(() => teams.value.length > 0 && v.teamFilter.length !== 1);
+// Keep the menu reachable even when only one team is selected.
+const showTeam = computed(() => teams.value.length > 0);
+const columns = computed(() => FILTER_COLUMNS.filter(k => k !== "team" || showTeam.value));
 const teamName = (id: string | null) => teams.value.find((t) => t.id === id)?.name ?? "";
 // Saved widths are per column, so they no longer fit when the column comes or goes.
 watch(showTeam, () => {
   v.colWidths = null;
 });
 const teamRows = useTeamRows();
-const filtered = computed(() => filterPatients(teamRows.value, { q: v.q, filters: v.filters, from: v.subFrom, to: v.subTo }));
+function sortValue(k: FilterColumn, row: PatientRow) {
+  const code = columnValue(k, row);
+  if (!code) return "";
+  if (k === "slot") return code + " " + row.slot!.time;
+  if (k === "rc") return code.replace(/\D/g, "");
+  return k === "team" || k === "status" ? valueLabel(k, code) : code;
+}
+const filtered = computed(() => {
+  const rows = filterPatients(teamRows.value, { q: v.q, filters: v.filters, from: v.subFrom, to: v.subTo });
+  const direction = v.descending ? -1 : 1;
+  return rows.sort((a, b) => {
+    const x = sortValue(v.sortKey, a);
+    const y = sortValue(v.sortKey, b);
+    if (!x || !y) return Number(!x) - Number(!y);
+    return direction * collator.compare(x, y);
+  });
+});
+function sortBy(k: FilterColumn, descending: boolean) {
+  v.sortKey = k;
+  v.descending = descending;
+  v.page = 0;
+  colOpen.value = null;
+}
+watch(() => [v.q, v.filters, v.teamFilter], () => { v.page = 0; }, { deep: true });
 const range = computed(() => pageRange(filtered.value.length, v.page, v.showAll));
 const shown = computed(() => filtered.value.slice(range.value.start, range.value.end));
-const active = computed(() => activeFilterCount(v.filters));
+const active = computed(() => activeFilterCount(v.filters) + Number(!!v.q) + Number(!!v.subFrom) + Number(!!v.subTo));
 
 function onFilterAll(k: FilterColumn, checked: boolean) {
   v.filters = toggleFilterAll(v.filters, k, checked);
 }
 function onFilterValue(k: FilterColumn, code: string, checked: boolean) {
-  v.filters = toggleFilterValue(v.filters, k, columnValues(k, patients.rows), code, checked);
+  v.filters = toggleFilterValue(v.filters, k, choices.value[k].map(item => item.code), code, checked);
 }
 function clearFilters() {
   v.filters = {};
+  v.q = v.subFrom = v.subTo = "";
+  v.page = 0;
 }
 function setPage(n: number) {
   v.page = n;
@@ -198,14 +235,11 @@ const age = (p: PatientRow) => ageOf(p, DEMO_TODAY);
           <colgroup v-if="v.colWidths"><col v-for="(w, i) in v.colWidths" :key="i" :style="{ width: `${w}px` }"></colgroup>
           <thead>
             <tr>
-              <th>{{ $t("patients-col-id") }}<span class="colrs" aria-hidden="true" :title="$t('patients-column-resize')" /></th>
-              <th>{{ $t("patients-col-patient") }}<span class="colrs" aria-hidden="true" :title="$t('patients-column-resize')" /></th>
-              <th>{{ $t("patients-col-rc") }}<span class="colrs" aria-hidden="true" :title="$t('patients-column-resize')" /></th>
-              <th>{{ $t("patients-col-age") }}<span class="colrs" aria-hidden="true" :title="$t('patients-column-resize')" /></th>
-              <th v-if="showTeam">{{ $t("lists-team-filter") }}<span class="colrs" aria-hidden="true" :title="$t('patients-column-resize')" /></th>
-              <th>{{ $t("patients-col-diagnosis") }}<span class="colrs" aria-hidden="true" :title="$t('patients-column-resize')" /></th>
               <ColumnFilter
-                v-for="k in FILTER_COLUMNS"
+                v-for="k in columns"
+                :sort="v.sortKey === k ? (v.descending ? 'descending' : 'ascending') : 'none'"
+                :align-end="k === 'submitted' || k === 'status'"
+                @sort="sortBy(k, $event)"
                 :key="k"
                 :title="titles[k]"
                 :open="colOpen === k"
@@ -217,7 +251,6 @@ const age = (p: PatientRow) => ageOf(p, DEMO_TODAY);
                 @all="onFilterAll(k, $event)"
                 @value="(code, checked) => onFilterValue(k, code, checked)"
               />
-              <th>{{ $t("patients-col-submitted") }}<span class="colrs" aria-hidden="true" :title="$t('patients-column-resize')" /></th>
             </tr>
           </thead>
           <tbody>

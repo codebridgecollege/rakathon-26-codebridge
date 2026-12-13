@@ -5,7 +5,10 @@
 // the department as written (or "" when the row has none), the slot's day (or "" when unscheduled) and the status
 // code. The screen turns each code into its label.
 
-export const FILTER_COLUMNS = ["owner", "dept", "slot", "status"] as const;
+import { DEMO_TODAY } from "./calendar";
+import { surnameFirst } from "./names";
+
+export const FILTER_COLUMNS = ["id", "patient", "rc", "age", "team", "diagnosis", "owner", "dept", "slot", "status", "submitted"] as const;
 export type FilterColumn = (typeof FILTER_COLUMNS)[number];
 // A missing key means "every value"; a list means "only these values" (possibly none).
 export type ColumnFilters = Partial<Record<FilterColumn, string[]>>;
@@ -15,6 +18,11 @@ export const PAGE_SIZE = 20;
 export type ListRow = {
   id: string;
   name: string;
+  nameAsWritten?: string | null;
+  rc?: string | null;
+  age?: string | null;
+  birth?: string | null;
+  teamId?: string | null;
   diagnosis: string | null;
   mkn10: string | null;
   owner: string;
@@ -25,6 +33,10 @@ export type ListRow = {
 };
 
 export function columnValue(key: FilterColumn, p: ListRow): string {
+  if (key === "patient") return surnameFirst(p);
+  if (key === "team") return p.teamId ?? "";
+  if (key === "age") return ageOf({ age: p.age ?? null, birth: p.birth ?? null }, DEMO_TODAY)?.n ?? "";
+  if (key === "id" || key === "rc" || key === "diagnosis" || key === "submitted") return p[key] ?? "";
   if (key === "owner") return p.owner;
   if (key === "dept") return p.dept || "";
   if (key === "slot") return p.slot ? p.slot.day : "";

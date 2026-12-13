@@ -3,13 +3,15 @@
 // and the task screen's scope. Held in memory only; nothing goes to browser storage.
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import type { ColumnFilters } from "@codebridge/domain/patient-list";
+import type { FilterColumn, ColumnFilters } from "@codebridge/domain/patient-list";
 import { DEFAULT_WEEK, monthOfWeek } from "@codebridge/domain/calendar";
 
 export type TaskScope = "mine" | "all" | "mdt";
 
 export const useListViewStore = defineStore("listView", () => {
   // Patient list (S-1).
+  const sortKey = ref<FilterColumn>("submitted");
+  const descending = ref(true);
   const q = ref("");
   const filters = ref<ColumnFilters>({});
   const subFrom = ref("");
@@ -35,5 +37,5 @@ export const useListViewStore = defineStore("listView", () => {
   const taskScope = ref<TaskScope>("mine");
   const doneOpen = ref(false);
 
-  return { teamFilter, calView, q, filters, subFrom, subTo, page, showAll, colWidths, week, miniMonth, fullDay, schedPick, calPop, taskScope, doneOpen };
+  return { sortKey, descending, teamFilter, calView, q, filters, subFrom, subTo, page, showAll, colWidths, week, miniMonth, fullDay, schedPick, calPop, taskScope, doneOpen };
 });

@@ -75,6 +75,9 @@ patients-col-submitted = Submitted
 patients-column-resize = Drag to change the column width
 # The column filter popover's accessible name: "Filter Status".
 patients-filter-dialog = Filter { $column }
+patients-sort-asc = Ascending
+patients-sort-desc = Descending
+patients-filter-search = Search values
 patients-filter-all = (All)
 patients-filter-done = Done
 patients-verify-identity = verify identity

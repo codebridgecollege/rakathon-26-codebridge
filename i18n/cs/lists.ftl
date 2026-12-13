@@ -56,6 +56,9 @@ patients-col-submitted = Podáno
 patients-column-resize = Táhnutím změníte šířku sloupce
 # The column filter popover's accessible name: "Filtr Stav".
 patients-filter-dialog = Filtr { $column }
+patients-sort-asc = Vzestupně
+patients-sort-desc = Sestupně
+patients-filter-search = Hledat v seznamu
 patients-filter-all = (Vše)
 patients-filter-done = Hotovo
 patients-verify-identity = ověřit identitu
