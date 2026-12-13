@@ -76,17 +76,17 @@ alert-nis-document-withdrawn = { $reason ->
 
 # The AI did not read a document, or pages of it. See the Czech file.
 ai-not-read-reason = { $reason ->
-        [identifier] Dokument nebol odovzdaný AI: v texte zostal osobný údaj, ktorý sa nepodarilo skryť.
-        [budget] Vyčerpaný limit AI na tento deň.
+        [identifier] Text nebol odovzdaný AI: v texte zostal osobný údaj, ktorý sa nepodarilo skryť.
+        [budget] Vyčerpaný limit AI.
         [unavailable] Služba AI neodpovedala.
         [too_large] Dokument je pre AI príliš dlhý.
         [refused] Služba AI odmietla dokument spracovať.
         [off] AI nie je na serveri zapnutá.
         [identity] Dokument nebol odovzdaný AI: totožnosť pacienta na stranách nebola overená.
         [identity_conflict] Dokument nebol odovzdaný AI: strany možno patria inému pacientovi.
-       *[other] AI dokument neprečítala (kód { $code }).
+       *[other] Kód chyby: { $code }.
     }
 alert-ai-not-read = { $scope ->
         [image] AI neprečítala obraz strán { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje z týchto strán sú z textového čítania a označené na overenie.
-       *[pages] AI neprečítala strany { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje z týchto strán v prehľade chýbajú; prečítajte ich v origináli.
+       *[pages] AI neprečítala strany { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje, ktoré číta AI, z týchto strán v prehľade chýbajú; prečítajte ich v origináli.
     }

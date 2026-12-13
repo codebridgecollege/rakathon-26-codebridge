@@ -93,6 +93,9 @@ export const useCasesStore = defineStore("cases", () => {
     if (e.state !== "absent") return;
     if (p.processing === "none") {
       setReady(p.file, unprocessed(p));
+      // The entry this request belongs to: a reset (user switch) or an eviction makes a new one, which a late reply
+      // must not fill.
+      const mine = entries.get(p.file);
       // Ready at once, with no run; the files uploaded to it are read from the server too, so the Dokumenty tab lists them
       // (before, a patient nothing had processed never showed what was uploaded).
       // The list row may be older than the case: a run composed since (a document processed after the list loaded) is
@@ -101,7 +104,7 @@ export const useCasesStore = defineStore("cases", () => {
         .extraction(p.id)
         .then((ex) => {
           const cur = entries.get(p.file);
-          if (!cur || cur.state !== "ready" || !cur.data || cur.data.extraction !== null) return;
+          if (!cur || cur !== mine || cur.state !== "ready" || !cur.data || cur.data.extraction !== null) return;
           const data = dataOf(p, ex);
           cur.data = data.extraction ? data : { ...cur.data, documents: data.documents };
           syncRow(p, ex);

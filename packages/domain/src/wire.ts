@@ -295,6 +295,8 @@ export type AiStatus = {
   image_pages: number[];
   codes: string[];
   reason: string | null;
+  /** The code `reason` comes from (the alert's), so the page names the same code it explains. */
+  code: string | null;
   finished_at: string | null;
 };
 // GET /documents/:id/pipeline: the no-AI run as the route lists it (read by name, kept loose), its labs and diff, and

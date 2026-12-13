@@ -36,8 +36,8 @@ const AI_START_GRACE_MS = 120_000;
  * counts and page numbers only.
  */
 export async function aiStatus(env: Env, org: string, r: { id: string; state: string; output_prefix: string; finished_at: string | null }, docIdentity: string | null): Promise<AiStatus> {
-  const none = { facts: null, unread_pages: [], image_pages: [], codes: [], reason: null, finished_at: null };
-  const failed = (code: string): AiStatus => ({ ...none, state: "failed", codes: [code], reason: aiReason(code) });
+  const none = { facts: null, unread_pages: [], image_pages: [], codes: [], reason: null, code: null, finished_at: null };
+  const failed = (code: string): AiStatus => ({ ...none, state: "failed", codes: [code], reason: aiReason(code), code });
   const obj = r.state === "done" ? await env.DOCS.get(`${r.output_prefix}fragment-ai.json`) : null;
   if (obj) {
     const f = await obj.json<Fragment>();
@@ -50,7 +50,8 @@ export async function aiStatus(env: Env, org: string, r: { id: string; state: st
     // The reason of the alert the fragment carries, so the page and the alert list say the same; another patient's
     // pages (no alert of the AI's own) only when nothing else failed.
     const alert = f.alerts.find((a) => a.rule === "ai_not_read");
-    const reason = alert ? String(alert.message.args.reason ?? "other") : codes.length ? aiReason(codes[0]) : null;
+    const code = alert ? String(alert.message.args.code ?? "") || null : (codes[0] ?? null);
+    const reason = alert ? String(alert.message.args.reason ?? "other") : code ? aiReason(code) : null;
     return {
       // A fragment from before outcomes were recorded counts as done: it was written, its codes are gone.
       state: read || !f.outcomes ? "done" : "failed",
@@ -59,6 +60,7 @@ export async function aiStatus(env: Env, org: string, r: { id: string; state: st
       image_pages: image,
       codes,
       reason,
+      code,
       finished_at: obj.uploaded.toISOString(),
     };
   }
@@ -71,9 +73,10 @@ export async function aiStatus(env: Env, org: string, r: { id: string; state: st
     status = null;
   }
   if (status) {
-    if (status.status === "running" || status.status === "waitingForPause") return { ...none, state: "running" };
-    // Complete means the fragment is written; not found above, it was written just after it was looked for.
-    if (status.status === "complete") return { ...none, state: "running" };
+    // "waiting": a step pausing before its retry, still reading.
+    if (status.status === "running" || status.status === "waiting" || status.status === "waitingForPause") return { ...none, state: "running" };
+    // Complete means the fragment was written; if it is not there (deleted since), say so instead of polling on.
+    if (status.status === "complete") return (await env.DOCS.head(`${r.output_prefix}fragment-ai.json`)) ? { ...none, state: "running" } : failed("fragment_missing");
     if (status.status === "errored" || status.status === "terminated") {
       // The engine reports "NonRetryableError: <code>"; only a fixed code is kept, never other text.
       const m = /(?:^|: )([a-z_]{1,40})$/.exec(status.error?.message ?? "");

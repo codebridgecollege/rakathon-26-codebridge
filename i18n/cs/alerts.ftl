@@ -77,19 +77,19 @@ alert-nis-document-withdrawn = { $reason ->
 # The AI did not read a document, or pages of it (ExtractDocumentWorkflow; rule ai_not_read). $reason: the code's group
 # (packages/domain fragments.ts aiReason); $code: the code itself. Shared by the alert and the documents tab.
 ai-not-read-reason = { $reason ->
-        [identifier] Dokument nebyl předán AI: v textu zůstal osobní údaj, který se nepodařilo skrýt.
-        [budget] Vyčerpán limit AI pro tento den.
+        [identifier] Text nebyl předán AI: v textu zůstal osobní údaj, který se nepodařilo skrýt.
+        [budget] Vyčerpán limit AI.
         [unavailable] Služba AI neodpověděla.
         [too_large] Dokument je pro AI příliš dlouhý.
         [refused] Služba AI dokument odmítla zpracovat.
         [off] AI není na serveru zapnutá.
         [identity] Dokument nebyl předán AI: totožnost pacienta na stranách nebyla ověřena.
         [identity_conflict] Dokument nebyl předán AI: strany možná patří jinému pacientovi.
-       *[other] AI dokument nepřečetla (kód { $code }).
+       *[other] Kód chyby: { $code }.
     }
 # $scope pages: the pages' items are missing from the overview; image: only the image reading failed, the items come
 # from the text reading, each marked for checking. $document: the document's name; $pages: page numbers.
 alert-ai-not-read = { $scope ->
         [image] AI nepřečetla obraz stran { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje z těchto stran jsou z textového čtení a označené k ověření.
-       *[pages] AI nepřečetla strany { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje z těchto stran v přehledu chybí; přečtěte je v originálu.
+       *[pages] AI nepřečetla strany { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje, které čte AI, z těchto stran v přehledu chybí; přečtěte je v originálu.
     }

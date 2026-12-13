@@ -65,7 +65,7 @@ describe("case cache", () => {
     vi.useFakeTimers();
     try {
       let n = 0;
-      const m = mockApi({ "/cases/NO-001/extraction": () => ({ ...extraction("NO-001"), run: { id: "r", created_at: ++n < 3 ? "2026-12-13T10:00:00Z" : "2026-12-13T10:01:00Z" } }) });
+      const m = mockApi({ "/cases/NO-001/extraction": () => ({ ...extraction("NO-001"), run: { id: "r", created_at: ++n < 2 ? "2026-12-13T10:00:00Z" : n === 2 ? "2026-12-13T10:00:35Z" : "2026-12-13T10:01:00Z" } }) });
       setApi(m.api);
       const s = useCasesStore();
       const p = row(1);
@@ -75,7 +75,8 @@ describe("case cache", () => {
       await s.ensureCase(p);
       expect(m.calls).toHaveLength(1);
       const first = s.refreshCase(p, "2026-12-13T10:00:30Z");
-      // A second call while one runs joins it.
+      // A second call while one runs joins it and moves its time later: the first reply (10:00:35) is new enough for the
+      // first call, not for the second, so the case is read once more.
       await s.refreshCase(p, "2026-12-13T10:00:40Z");
       await vi.advanceTimersByTimeAsync(3000);
       await first;

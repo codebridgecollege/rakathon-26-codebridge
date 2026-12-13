@@ -190,7 +190,7 @@ describe("Dokumenty, reading without AI", () => {
 
 describe("Dokumenty, the AI part", () => {
   const done = { state: "done", label_cs: "Čtení bez AI", readability_cs: "dobrá", verify_count: 0 };
-  const ai = (o: Record<string, unknown>) => ({ state: "done", facts: 0, unread_pages: [], image_pages: [], codes: [], reason: null, finished_at: null, ...o });
+  const ai = (o: Record<string, unknown>) => ({ state: "done", facts: 0, unread_pages: [], image_pages: [], codes: [], reason: null, code: null, finished_at: null, ...o });
   const mountWith = (body: unknown, extra: Record<string, unknown> = {}) => {
     const s = setupPatient({ ...uploadedCase(), routes: { "/documents/S99_upload/pipeline": body, ...extra } });
     useSessionStore().me!.features = { pipeline: true, keeps_uploads: false };
@@ -202,19 +202,19 @@ describe("Dokumenty, the AI part", () => {
     const { w } = mountWith({ run: done, ai: ai({ facts: 2, unread_pages: [2], codes: ["budget_org"], reason: "budget" }) });
     await vi.waitFor(() => expect(w.find("[data-ai=done]").exists()).toBe(true));
     expect(w.get("[data-ai=done]").text()).toBe("AI: 2 údaje.");
-    expect(w.get("[data-ai=warn]").text()).toBe("AI nepřečetla strany 2. Vyčerpán limit AI pro tento den.");
+    expect(w.get("[data-ai=warn]").text()).toBe("AI nepřečetla strany 2. Vyčerpán limit AI.");
     expect(w.get("[data-ai=warn]").attributes("role")).toBe("alert");
   });
 
   it("never shows a document the AI did not read as processed: the reason, in red (case NO-112)", async () => {
     const { w } = mountWith({ run: done, ai: ai({ state: "failed", unread_pages: [1], codes: ["identifier_remains"], reason: "identifier" }) });
     await vi.waitFor(() => expect(w.find("[data-ai=warn]").exists()).toBe(true));
-    expect(w.get("[data-ai=warn]").text()).toBe("AI dokument nepřečetla. Dokument nebyl předán AI: v textu zůstal osobní údaj, který se nepodařilo skrýt.");
+    expect(w.get("[data-ai=warn]").text()).toBe("AI dokument nepřečetla. Text nebyl předán AI: v textu zůstal osobní údaj, který se nepodařilo skrýt.");
     expect(w.find("[data-ai=done]").exists()).toBe(false);
     // An unknown code is named, never hidden.
-    const { w: w2 } = mountWith({ run: done, ai: ai({ state: "failed", codes: ["not_started"], reason: "other" }) });
+    const { w: w2 } = mountWith({ run: done, ai: ai({ state: "failed", codes: ["not_started"], reason: "other", code: "not_started" }) });
     await vi.waitFor(() => expect(w2.find("[data-ai=warn]").exists()).toBe(true));
-    expect(w2.get("[data-ai=warn]").text()).toBe("AI dokument nepřečetla. AI dokument nepřečetla (kód not_started).");
+    expect(w2.get("[data-ai=warn]").text()).toBe("AI dokument nepřečetla. Kód chyby: not_started.");
   });
 
   it("follows a new reading started over a finished one with the AI off, instead of stopping at the old run", async () => {

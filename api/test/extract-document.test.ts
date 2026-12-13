@@ -199,7 +199,7 @@ describe("ExtractDocumentWorkflow", () => {
     expect(f.alerts.map((a: any) => [a.rule, a.message.args])).toEqual([["ai_not_read", { document: DOC, pages: "1, 2", scope: "pages", reason: "budget", code: "budget_org" }]]);
     expect(await inst.waitForStepResult({ name: "fragment" })).toMatchObject({ facts: 0, codes: ["budget_org"] });
     const ai = await aiOf();
-    expect(ai).toMatchObject({ state: "failed", facts: 0, unread_pages: [1, 2], image_pages: [1], codes: ["budget_org"], reason: "budget" });
+    expect(ai).toMatchObject({ state: "failed", facts: 0, unread_pages: [1, 2], image_pages: [1], codes: ["budget_org"], reason: "budget", code: "budget_org" });
     expect(Date.parse(ai.finished_at)).toBeGreaterThan(0);
   });
 

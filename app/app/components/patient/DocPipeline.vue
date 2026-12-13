@@ -71,7 +71,9 @@ async function start() {
   if (busy.value) return;
   busy.value = true;
   error.value = null;
-  const mine = gen;
+  // A loop still following the previous run's AI part stops here: one loop per document, so polls and "settled" are
+  // not doubled.
+  const mine = ++gen;
   try {
     await useApi().processDocument(id.value);
   } catch (e) {
@@ -140,7 +142,7 @@ const btnText = computed(() => (busy.value ? $t("patient-docs-pipe-busy") : run.
 const reasons = computed(() => (run.value?.readability_reasons_cs || []).join("; "));
 // The AI line: a red warning whenever a step got no answer, with the reason the alert list gives too (Fluent
 // ai-not-read-reason). Pages never read come first; a failed image reading alone says its items need checking.
-const aiArgs = computed(() => ({ reason: ai.value?.reason ?? "other", code: ai.value?.codes[0] ?? "", pages: (ai.value?.unread_pages.length ? ai.value.unread_pages : ai.value?.image_pages ?? []).join(", ") }));
+const aiArgs = computed(() => ({ reason: ai.value?.reason ?? "other", code: ai.value?.code ?? ai.value?.codes[0] ?? "", pages: (ai.value?.unread_pages.length ? ai.value.unread_pages : ai.value?.image_pages ?? []).join(", ") }));
 const aiWarn = computed(() => {
   const a = ai.value;
   if (!a || !a.codes.length) return null;
