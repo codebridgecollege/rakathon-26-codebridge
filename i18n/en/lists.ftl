@@ -66,6 +66,8 @@ patients-col-id = ID
 patients-col-patient = Patient
 patients-col-rc = Birth no.
 patients-col-age = Age
+patients-icd = ICD-10
+patients-no-icd = No ICD-10 code
 patients-col-diagnosis = Diagnosis
 patients-col-owner = Owner
 patients-col-dept = Referring department
@@ -75,11 +77,14 @@ patients-col-submitted = Submitted
 patients-column-resize = Drag to change the column width
 # The column filter popover's accessible name: "Filter Status".
 patients-filter-dialog = Filter { $column }
+patients-sort-asc = Ascending
+patients-sort-desc = Descending
+patients-filter-search = Search values
 patients-filter-all = (All)
 patients-filter-done = Done
 patients-verify-identity = verify identity
 patients-synthetic = synthetic patient
-patients-synthetic-tooltip = Fictional patient created by the CodeBridge team (own synthetic documentation), not from FNO data
+patients-synthetic-tooltip = Fictional patient with synthetic documentation.
 patients-rc-missing = Birth number not stated in the available documentation
 patients-age-computed = calculated from the date of birth
 patients-book = Schedule
@@ -331,7 +336,7 @@ admin-edit-reverted = reverted to the original
 admin-edit-orig = Originally:
 admin-edit-new = New:
 admin-edits-none = No edits yet. An entry appears when a doctor corrects a value with the pencil ✎ in a patient's case.
-admin-footer = Here the administrator role only previews the log; in a real application the administrator would have no access to the clinical content of cases. In a real application the log would be on the hospital's server, immutable, and kept as long as FNO's rules require.
+admin-footer = Here the administrator role only previews the log; in a real application the administrator would have no access to the clinical content of cases. In a real application the log would be on the hospital's server, immutable, and kept as long as hospital policy requires.
 
 ## Team settings (Administrace) and the patient list's MDT name
 
@@ -386,3 +391,10 @@ lists-team-some = { $n ->
     [one] { $n } team
    *[other] { $n } teams
 }
+
+footer-data = Data protection & GDPR
+footer-help = Technical support · Juraj Oravec
+footer-demo = Use only fictional data and documents in the GLIDE MDT demo.
+footer-processing = Information and files you submit may be stored on a server and processed using AI to prepare MDT materials. Do not enter personal information or upload real patient records.
+footer-support = For technical support, describe what happened and at which step. Do not email patient data or screenshots containing personal information.
+footer-close = Close

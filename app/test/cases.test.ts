@@ -1,8 +1,9 @@
 // The case cache must keep these semantics: no load without a
 // request to show the case, one request per load, late replies dropped, at most five cases in memory.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { CASE_CACHE_MAX, useCasesStore } from "../app/stores/cases";
+import { usePatientsStore } from "../app/stores/patients";
 import { setApi } from "../app/lib/api";
 import { deferred, mockApi, row } from "./helpers";
 
@@ -47,6 +48,43 @@ describe("case cache", () => {
     await done;
     expect(s.readyData("2_pacient.pdf")).toEqual({ file: "2_pacient.pdf", id: "NO-002", extraction: null, documents: docs });
     expect(m.calls).toHaveLength(1);
+  });
+
+  it("shows the run of a case the list still calls unprocessed, and updates the list row", async () => {
+    const m = mockApi({ "/cases/NO-002/extraction": { ...extraction("NO-002"), processing: "partial" } });
+    setApi(m.api);
+    const s = useCasesStore();
+    const p = row(2, { processing: "none" });
+    usePatientsStore().replace([p], 1);
+    await s.ensureCase(p);
+    expect(s.readyData(p.file)?.extraction).toEqual(run("NO-002"));
+    expect(usePatientsStore().byId("NO-002")!.processing).toBe("partial");
+  });
+
+  it("reads a loaded case again after a document's processing, never a case not loaded, one loop per case", async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const m = mockApi({ "/cases/NO-001/extraction": () => ({ ...extraction("NO-001"), run: { id: "r", created_at: ++n < 2 ? "2026-12-13T10:00:00Z" : n === 2 ? "2026-12-13T10:00:35Z" : "2026-12-13T10:01:00Z" } }) });
+      setApi(m.api);
+      const s = useCasesStore();
+      const p = row(1);
+      // Not loaded: nothing is read (no prefetch).
+      await s.refreshCase(p, null);
+      expect(m.calls).toHaveLength(0);
+      await s.ensureCase(p);
+      expect(m.calls).toHaveLength(1);
+      const first = s.refreshCase(p, "2026-12-13T10:00:30Z");
+      // A second call while one runs joins it and moves its time later: the first reply (10:00:35) is new enough for the
+      // first call, not for the second, so the case is read once more.
+      await s.refreshCase(p, "2026-12-13T10:00:40Z");
+      await vi.advanceTimersByTimeAsync(3000);
+      await first;
+      expect(m.calls).toHaveLength(3);
+      expect(s.caseOf(p.file).state).toBe("ready");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps an unprocessed case ready when the server cannot be asked", async () => {

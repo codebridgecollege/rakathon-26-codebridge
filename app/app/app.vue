@@ -5,6 +5,7 @@
 // "Nahrát z telefonu" into #phoneup above it.
 import { onMounted } from "vue";
 import { NuxtPage } from "#components";
+import AppFooter from "./components/AppFooter.vue";
 import AppHeader from "./components/AppHeader.vue";
 import AppToasts from "./components/AppToasts.vue";
 import NewPatientDialog from "./components/intake/NewPatientDialog.vue";
@@ -21,6 +22,7 @@ onMounted(() => {
 <template>
   <AppHeader />
   <NuxtPage />
+  <AppFooter />
   <div id="overlay" />
   <div id="phoneup" class="phonelayer" />
   <NewPatientDialog />

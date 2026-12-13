@@ -10,7 +10,8 @@
 // 3. extract <part>, one step per part: the part's page readings, pseudonymized, to the model (extract-facts-cs); the
 //    pseudonymized answer goes to R2 as ai-part-<ordinal>.json;
 // 4. fragment: the answers checked against the readings (domain/extract/build.ts draftDocument), each fact's
-//    quarantine from the pipeline's identity per page, written as fragment-ai.json;
+//    quarantine from the pipeline's identity per page, written as fragment-ai.json with each step's outcome (codes only)
+//    and, when any part or page was not read by the model, the ai_not_read alert;
 // 5. case: starts the case merge (PROCESS_CASE), which composes this fragment with the pipeline's into the case run.
 //
 // Every model call goes through callModel: pseudonymization, the gate, the audit row per page, the budget and the cache.
@@ -24,6 +25,7 @@ import { startCaseMerge } from "./process-case";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 import type { IdentityResult } from "@codebridge/domain/extraction/types";
+import { aiNotReadAlert, type AiOutcome, type Fragment } from "@codebridge/domain/fragments";
 import { aiFragmentIds, draftDocument, type CallAnswer, type PageReading } from "../domain/extract/build";
 import { needsVision, readingFor, shortReading, type PageFacts } from "../domain/extract/plan";
 import type { ModelAnswer } from "../domain/extract/schema";
@@ -141,13 +143,18 @@ export class ExtractDocumentWorkflow extends WorkflowEntrypoint<Env, ExtractDocu
       const checked = new Map((ident?.pages ?? []).map((x) => [x.n, x.result]));
       const all = Array.from({ length: n }, (_, i) => i + 1);
       const foreign = docRow?.identity === "conflicts" || !ident ? all : all.filter((k) => !checked.has(k) || checked.get(k) === "conflicts");
+      // Why each withheld page was withheld: another patient's (the identity alert says so) or never checked (only
+      // the AI fragment's alert can say so).
+      const conflicting = docRow?.identity === "conflicts" ? all : foreign.filter((k) => checked.get(k) === "conflicts");
       const vision: number[] = [];
       for (let k = 1; k <= n; k++) if (!foreign.includes(k) && needsVision(await pageFacts(env, run.output_prefix, k))) vision.push(k);
       const parts = (await partsOf(env, run.output_prefix, p.docId, n)).map((x) => ({ ...x, pages: x.pages.filter((k) => !foreign.includes(k)) }));
-      return { pages: n, vision, parts: parts.filter((x) => x.pages.length), foreign };
+      return { pages: n, vision, parts: parts.filter((x) => x.pages.length), foreign, conflicting };
     });
 
     const unread: Record<string, string> = {};
+    // Each model step's outcome, carried into the fragment so the code outlives the Workflow's own output.
+    const outcomes: AiOutcome[] = [];
     // A step whose retries run out (the shared endpoint stays busy, the page reader is down) leaves its page or part
     // unread with a fixed code; the fragment is still written and the case merge still starts.
     const stepped = async <T>(name: string, f: () => Promise<T>, fallback: T): Promise<T> => {
@@ -183,6 +190,7 @@ export class ExtractDocumentWorkflow extends WorkflowEntrypoint<Env, ExtractDocu
       }, { n, code: "busy", marks: 0 });
       // A page the model did not read keeps its local reading, marked for checking in the fragment step.
       if (r.code) unread[`p${n}`] = r.code;
+      outcomes.push({ step: "read", part: null, pages: [n], code: r.code });
     }
 
     const unreadParts: number[] = [];
@@ -205,6 +213,7 @@ export class ExtractDocumentWorkflow extends WorkflowEntrypoint<Env, ExtractDocu
         }
       }, { part: part.ordinal, code: "busy", facts: 0 });
       if (r.code) unreadParts.push(part.ordinal);
+      outcomes.push({ step: "extract", part: part.id, pages: part.pages, code: r.code });
     }
 
     const frag = await step.do("fragment", STEP, async () => {
@@ -226,6 +235,11 @@ export class ExtractDocumentWorkflow extends WorkflowEntrypoint<Env, ExtractDocu
       const unreadPages: number[] = [];
       // Pages of another patient were not sent: unread.
       unreadPages.push(...plan.foreign.map((n) => n - 1));
+      // An instance planned before "conflicting" existed counts every withheld page as another patient's, as it did.
+      const conflicting = plan.conflicting ?? plan.foreign;
+      const withheld = (code: string, ns: number[]): AiOutcome[] => (ns.length ? [{ step: "withheld", part: null, pages: ns, code }] : []);
+      // Copies: a retry of this step starts again from the steps' own outcomes.
+      const stepOutcomes = [...outcomes.map((o) => ({ ...o })), ...withheld("identity_conflict", conflicting), ...withheld("identity_unchecked", plan.foreign.filter((n) => !conflicting.includes(n)))];
       for (const part of plan.parts) {
         const idx = part.pages.map((n) => n - 1);
         const ans = unreadParts.includes(part.ordinal) ? null : await json<{ output: string; identity_sha256?: string }>(env, `${run.output_prefix}ai-part-${part.ordinal}.json`);
@@ -238,6 +252,10 @@ export class ExtractDocumentWorkflow extends WorkflowEntrypoint<Env, ExtractDocu
         }
         if (!answer || !Array.isArray(answer.facts)) {
           unreadPages.push(...idx);
+          // The extract step got an answer, but it cannot be used here (missing, another identity, does not parse):
+          // the part is unread all the same, and says so.
+          const o = stepOutcomes.find((x) => x.step === "extract" && x.part === part.id);
+          if (o && !o.code) o.code = "answer_unusable";
           continue;
         }
         calls.push({ pages: idx, part: part.id, parts: pseudonymizeParts(idx.map((i) => pages[i]!.text), identity), answer });
@@ -263,9 +281,12 @@ export class ExtractDocumentWorkflow extends WorkflowEntrypoint<Env, ExtractDocu
         sources: d.sources,
         facts: d.facts,
         checks: d.checks,
-        alerts: [],
-      });
-      return { facts: d.facts.length, verify: d.report.verify, quarantined: d.report.quarantined, dropped: Object.values(d.report.dropped).reduce((a, b) => a + (b ?? 0), 0), unread_pages: unreadPages.length };
+        // The AI raises one alert of its own: a document, or pages of it, the model did not read (codes and page
+        // numbers only). Identity alerts are the pipeline's.
+        alerts: [aiNotReadAlert(p.docId, stepOutcomes)].filter((a) => a !== null),
+        outcomes: stepOutcomes,
+      } satisfies Fragment);
+      return { facts: d.facts.length, verify: d.report.verify, quarantined: d.report.quarantined, dropped: Object.values(d.report.dropped).reduce((a, b) => a + (b ?? 0), 0), unread_pages: unreadPages.length, codes: [...new Set(stepOutcomes.flatMap((o) => (o.code ? [o.code] : [])))] };
     });
 
     // The case merge (stream B, ProcessCaseWorkflow) composes this fragment with the pipeline's, in the name of the

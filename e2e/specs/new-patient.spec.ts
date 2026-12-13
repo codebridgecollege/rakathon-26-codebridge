@@ -32,7 +32,7 @@ test("the FHIR sample fills the form but never the consent", async ({ app }) => 
   await expect(dlg.getByRole("textbox", { name: "Příjmení *" })).toHaveValue("Lipenská");
   await expect(dlg.getByRole("textbox", { name: /^Rodné číslo/ })).toHaveValue(S02_RC);
   await expect(dlg.getByRole("combobox", { name: "Pojišťovna" })).toHaveValue("111");
-  await expect(dlg.getByRole("textbox", { name: /^Otázka na NOCO/ })).toHaveValue(/^Je po neoadjuvantní CHRT a nízké přední resekci rekta/);
+  await expect(dlg.getByRole("textbox", { name: /^Otázka pro MDT/ })).toHaveValue(/^Je po neoadjuvantní CHRT a nízké přední resekci rekta/);
   await expect(dlg.getByRole("checkbox", { name: CONSENT })).not.toBeChecked();
 });
 

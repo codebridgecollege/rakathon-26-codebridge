@@ -9,6 +9,7 @@ import { useIntakeStore } from "../app/stores/intake";
 import { useSessionStore } from "../app/stores/session";
 import { useToastStore } from "../app/stores/toast";
 import { mockApi, deferred, meOrg } from "./helpers";
+import { uploadChip } from "../app/components/uploads/chip";
 
 type Call = { url: string; init: RequestInit };
 const method = (c: Call) => c.init.method ?? "GET";
@@ -58,7 +59,8 @@ describe("case uploads", () => {
     const u = useUploadsStore();
     const p = u.add(S01, [new File(["x"], "b.pdf")]);
     expect(u.docsOf(S01.file)[0]).toMatchObject({ name: "b.pdf", uploaded_by: "MUDr. Svobodová", local: true });
-    expect(useToastStore().items[0]!.msg).toEqual({ id: "uploads-added", args: { n: 1 } });
+    // The toast says the files are on their way, never that they were stored (user decision 2026-12-13).
+    expect(useToastStore().items[0]!.msg).toEqual({ id: "uploads-sending", args: { n: 1 } });
     hold.resolve(null);
     await p;
     expect(u.docsOf(S01.file).map((d) => d.id)).toEqual(["u9"]);
@@ -74,6 +76,8 @@ describe("case uploads", () => {
     const u = useUploadsStore();
     await u.add(S01, [new File(["x"], "a.pdf"), new File(["y"], "cizi.pdf")]);
     expect(u.docsOf(S01.file).map((d) => [d.name, !!d.local])).toEqual([["a.pdf", true], ["cizi.pdf", false]]);
+    // The file the server did not take is marked as not stored, with the server's reason.
+    expect(u.docsOf(S01.file)[0]!.failed).toEqual({ text: "Zaneprázdněno." });
     expect(useToastStore().items.map((t) => t.msg)).toContainEqual({ text: "Jméno nebo rodné číslo v dokumentu se neshoduje s pacientem případu." });
   });
 
@@ -104,6 +108,32 @@ describe("case uploads", () => {
     hold.resolve(null);
     await p;
     expect(u.docsOf(S01.file)).toEqual([]);
+  });
+});
+
+describe("the upload chip says what the server kept", () => {
+  const t = (id: string, args?: Record<string, string | number>) => (args ? `${id}(${JSON.stringify(args)})` : id);
+  const fmt = (m: { id?: string; text?: string }) => m.text ?? m.id ?? "";
+  const chip = (d: Record<string, unknown>, pipeline = true) => uploadChip({ name: "a.pdf", ...d } as never, t, fmt, { pipeline });
+
+  it("never says Nahráno for a file whose content was not kept, not read, not yet answered or refused", () => {
+    expect(chip({ local: true }).text).toBe("upload-sending");
+    expect(chip({ local: true, failed: { text: "Případ je uzavřený." } })).toMatchObject({ text: "upload-failed", title: "Případ je uzavřený." });
+    expect(chip({ content_stored: false, unread_reason: "not_kept" })).toMatchObject({ text: "upload-listed", title: "upload-listed-title" });
+    // A listed row written before the reason was recorded reads as the policy's.
+    expect(chip({ content_stored: false, unread_reason: null })).toMatchObject({ text: "upload-listed", title: "upload-listed-title" });
+    expect(chip({ content_stored: false, unread_reason: "empty" }).title).toBe("upload-listed-empty");
+    expect(chip({ content_stored: false, unread_reason: "too_large" }).title).toBe("upload-listed-too-large");
+    expect(chip({ name: "zprava.DOC", content_stored: true, unread_reason: "format", state: "stored" })).toMatchObject({ text: "upload-unread", title: 'upload-unread-format({"ext":".doc"})' });
+    expect(chip({ name: "bez pripony", content_stored: true, unread_reason: "format" }).title).toBe("upload-unread-format-unknown");
+    expect(chip({ content_stored: true, unread_reason: "too_large" })).toMatchObject({ text: "upload-unread", title: "upload-unread-too-large" });
+  });
+
+  it("shows the pipeline's state where it runs, Nahráno for a stored file otherwise, and a withdrawn row as such", () => {
+    expect(chip({ content_stored: true, unread_reason: null, state: "queued", state_cs: "zpracovává se" }).text).toBe("zpracovává se");
+    expect(chip({ content_stored: true, unread_reason: null, state: "queued", state_cs: "zpracovává se" }, false).text).toBe("upload-done");
+    expect(chip({ content_stored: true, unread_reason: null, state: "stored" }).text).toBe("upload-done");
+    expect(chip({ content_stored: false, lifecycle: "withdrawn", lifecycle_reason_cs: "dokument jiného pacienta" })).toMatchObject({ text: "upload-withdrawn", title: "dokument jiného pacienta" });
   });
 });
 

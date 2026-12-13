@@ -36,6 +36,8 @@ li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items:
 .nm { overflow-wrap: anywhere; font-weight: 600; }
 .st { font-size: 15px; white-space: nowrap; color: var(--muted); }
 .st.ok { color: var(--ok); font-weight: 700; }
+.st.warn { color: var(--missing); font-weight: 700; }
+.why { grid-column: 1 / -1; font-size: 14px; color: var(--missing); }
 .sz { grid-column: 1; font-size: 14px; color: var(--muted); }
 .note { background: var(--missing-soft); color: var(--missing); padding: 16px; font-weight: 600; font-size: 18px; }
 .done { background: var(--accent-soft); color: var(--accent-ink); padding: 14px 16px; font-weight: 600; }
@@ -78,13 +80,32 @@ function show() {
   $("ready").hidden = ended;
   $("ended").hidden = !ended;
   $("list").hidden = !files.length;
-  $("list").innerHTML = files.map(f => `<li><span class="nm">${esc(f.name)}</span><span class="st ${f.sent ? "ok" : ""}">${f.sent ? "✓ Odesláno" : "Odesílám…"}</span><span class="sz">${esc(size(f.size))}</span></li>`).join("");
+  $("list").innerHTML = files.map(f => { const st = stateOf(f); return `<li><span class="nm">${esc(f.name)}</span><span class="st ${st.cls}">${esc(st.text)}</span><span class="sz">${esc(size(f.size))}</span>${st.why ? `<span class="why">${esc(st.why)}</span>` : ""}</li>`; }).join("");
   const sent = files.filter(f => f.sent).length;
   $("alldone").hidden = ended || !sent || sent < files.length;
-  $("alldone").textContent = `Odesláno: ${sent} ${sent === 1 ? "soubor" : sent < 5 ? "soubory" : "souborů"}. Můžete přidat další.`;
+  $("alldone").textContent = "Hotovo. Můžete přidat další.";
   if (expiresAt) $("exp").textContent = `Odkaz platí do ${hhmm(expiresAt)}.`;
 }
 function end() { ended = true; show(); }
+
+/* What the server did with a file, said as it is (user decision 2026-12-13: the app must not say a file was stored when
+   it was not): stored; stored but not read by the assistant (its format or size); only its name and size kept (this
+   server keeps content of the demo's prepared files only); or not taken at all. */
+const UNREAD = {
+  format: "Tento formát asistent nečte; nahrajte jej jako PDF nebo fotografii.",
+  too_large: "Soubor je příliš velký ke čtení; uložil se, ale asistent ho nečte.",
+};
+const LISTED = {
+  empty: "Soubor je prázdný.",
+  too_large: "Soubor je příliš velký; uložil se jen jeho název a velikost.",
+};
+function stateOf(f) {
+  if (!f.sent) return { text: "Odesílám…", cls: "" };
+  if (f.refused) return { text: "Neuloženo", cls: "warn", why: f.refused };
+  if (!f.stored) return { text: "Uložen jen název", cls: "warn", why: LISTED[f.unread] || "Server ukládá obsah jen u připravených ukázkových dokumentů; u ostatních souborů uloží jen název a velikost." };
+  if (f.unread) return { text: "Uloženo, nepřečteno", cls: "warn", why: UNREAD[f.unread] || UNREAD.format };
+  return { text: "✓ Uloženo", cls: "ok" };
+}
 
 /* A stalled request on venue Wi-Fi is cut off and retried; a resent fixture, or a resent file whose name was not changed, is answered as the one already there.
    AbortController and a timer rather than AbortSignal.timeout, which older iOS Safari lacks. */
@@ -105,7 +126,7 @@ async function load() {
       $("case").textContent = d.case_id;
       expiresAt = Date.parse(d.expires_at) || 0;
       /* After a reload, the files this phone already sent are listed again. */
-      if (!files.length) for (const f of d.files || []) files.push({ name: f.name, size: f.size || 0, sent: true });
+      if (!files.length) for (const f of d.files || []) files.push({ name: f.name, size: f.size || 0, sent: true, stored: !!f.content_stored, unread: f.unread_reason || null });
       return show();
     }
     /* Venue Wi-Fi or mobile data drops out: wait and ask again, without an error on screen. */
@@ -123,14 +144,23 @@ function uniqueName(name) {
 }
 
 /* One file per request, one after another. A busy or unreachable server is retried quietly until the link expires;
-   any other answer counts as sent, as on the desktop: the server lists every file it receives. */
+   any other answer ends the file: the server's answer says whether its content was stored, and a refusal (a full
+   case, a file over 100 MB) shows as not stored, with the server's reason. */
 async function send(f) {
   for (let i = 0; !ended; i++) {
     let r = null;
     /* Two minutes per attempt: a 20 MB photo on slow mobile data. */
     try { r = await api("/files", { method: "POST", body: f.file, headers: { "Content-Type": f.file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(f.name) } }, 120000); } catch (e) { r = null; }
     if (r && r.status === 410) return end();
-    if (r && !(r.status === 408 || r.status === 429 || r.status >= 500)) { f.sent = true; f.file = null; return show(); }
+    if (r && !(r.status === 408 || r.status === 429 || r.status >= 500)) {
+      let d = null;
+      try { d = await r.json(); } catch (e) { d = null; }
+      f.sent = true; f.file = null;
+      /* An answer that does not say what was kept is not taken as stored. */
+      if (r.ok && d && d.data && typeof d.data.content_stored === "boolean") { f.stored = d.data.content_stored; f.unread = d.data.unread_reason || null; }
+      else f.refused = (d && d.error && d.error.message_cs) || "Server soubor nepřijal.";
+      return show();
+    }
     if (expiresAt && Date.now() > expiresAt + 60000) return end();
     await sleep(Math.min(15000, 1000 * 2 ** i));
   }

@@ -47,13 +47,15 @@ export type DocRow = {
   lifecycle: string;
   lifecycle_reason_cs: string | null;
   lifecycle_changed_at: string | null;
+  // Why the pipeline does not read the document (migration 0024); null when it can.
+  unread_reason: string | null;
 };
 
 // The uploader's display name comes from the directory, so a renamed user shows their current name.
 const DOC_SELECT = `SELECT d.id, d.case_id, d.file_name, d.page_count, d.size_bytes, d.sha256, d.origin, d.processing, d.note_cs,
   d.original_r2_key, d.uploaded_by, trim(u.pre || ' ' || u.sur || CASE WHEN u.post <> '' THEN ', ' || u.post ELSE '' END) AS uploaded_by_name,
   d.created_at, d.state, d.state_detail_cs, d.fixture_id, d.identity, d.title_cs, d.doc_type, d.doc_date, d.readability,
-  d.readability_reasons_json, d.source, d.lifecycle, d.lifecycle_reason_cs, d.lifecycle_changed_at
+  d.readability_reasons_json, d.source, d.lifecycle, d.lifecycle_reason_cs, d.lifecycle_changed_at, d.unread_reason
   FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by /* org-scope: the caller's WHERE names d.org_id */`;
 
 // The fixture registry is global: the same synthetic files can be uploaded in any demo org.

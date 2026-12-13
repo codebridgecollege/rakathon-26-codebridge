@@ -37,6 +37,9 @@ export async function startRun(
   // The document may have left the case (withdrawn, its file deleted) between the caller's read and this batch.
   t.guard("current", "(SELECT lifecycle = 'current' AND original_r2_key IS NOT NULL FROM documents WHERE org_id = ?org AND id = ?) = 1", [d.id], () =>
     new ApiError(409, "no_file", "Dokument nemá uložený soubor ke zpracování."));
+  // A file the pipeline does not read (its format, or too large to read; migration 0024) is never started: a run would
+  // fail on it, and the document stays "stored, not read".
+  t.guard("readable", "(SELECT unread_reason IS NULL FROM documents WHERE org_id = ?org AND id = ?) = 1", [d.id], () => UP.notReadable());
   t.run(
     `INSERT INTO pipeline_runs (org_id, id, document_id, case_id, state, pipeline_version, input_sha256, output_prefix, created_by, created_by_name, created_by_actor, created_at, updated_at)
      VALUES (?org, ?1, ?2, ?3, 'queued', ?4, ?5, ?6, ?7, ?8, ?10, ?9, ?9)`,
@@ -77,7 +80,7 @@ export async function autoStart(c: Context<AppEnv>, docIds: string[], breakGlass
           c,
           `SELECT d.id, d.case_id, d.sha256 FROM documents d JOIN cases k ON k.org_id = d.org_id AND k.id = d.case_id
            WHERE d.org_id = ?org AND d.id = ?1 AND d.origin = 'upload' AND d.state = 'stored' AND d.original_r2_key IS NOT NULL
-             AND d.sha256 IS NOT NULL AND k.intake_open = 0`,
+             AND d.sha256 IS NOT NULL AND d.unread_reason IS NULL AND k.intake_open = 0`,
           id,
         ).first<{ id: string; case_id: string; sha256: string }>();
         if (d) await startRun(c, d, breakGlass, true);

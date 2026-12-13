@@ -73,3 +73,20 @@ alert-nis-document-withdrawn = { $reason ->
         [nis_removed] A document from the NIS was taken out of the case because the NIS no longer holds it: { $nis_document }
        *[other] A document from the NIS was taken out of the case because the NIS no longer holds it: { $nis_document }
     }
+
+# The AI did not read a document, or pages of it. See the Czech file.
+ai-not-read-reason = { $reason ->
+        [identifier] The text was not sent to the AI: personal data remained in the text that could not be hidden.
+        [budget] The AI limit is used up.
+        [unavailable] The AI service did not answer.
+        [too_large] The document is too long for the AI.
+        [refused] The AI service refused to process the document.
+        [off] The AI is not switched on on the server.
+        [identity] The document was not sent to the AI: the patient's identity on its pages was not verified.
+        [identity_conflict] The document was not sent to the AI: its pages may belong to another patient.
+       *[other] Error code: { $code }.
+    }
+alert-ai-not-read = { $scope ->
+        [image] The AI did not read the image of pages { $pages } of { $document }. { ai-not-read-reason } Items from these pages come from the text reading and are marked for checking.
+       *[pages] The AI did not read pages { $pages } of { $document }. { ai-not-read-reason } Items the AI reads from these pages are missing from the overview; read them in the original.
+    }

@@ -232,17 +232,34 @@ as `PrognosisWorkflow` (below).
 Design and contract: `docs/research/backend-steps/step-6.md`, section "As implemented".
 
 - Uploads: `src/routes/documents.ts` (raw body, one file per request; the write middleware skips the JSON parse for
-  this path only). Every file is accepted, never refused for its type, size or origin (user decision 2026-10-18).
-  `UPLOAD_POLICY=fixtures_only` stores the bytes of registered synthetic fixtures only (`fixture_files` by SHA-256); any
-  other file gets a listing row (name, size, media type, uploader, time; `original_r2_key`, `sha256`, `fixture_id` NULL,
-  `content_stored: false` in the answer) and nothing in R2. `UPLOAD_STORE_ORGS` (the team's switch; deployed: `demo-a,demo-b`, Soňa's
-  decision 2026-11-05) keeps unknown PDFs, JPEG/PNG photos and Word `.docx` files for the listed orgs; a photo is stored as it came (`.jpg`/`.png`, its own media type), and the pipeline converts it to a PDF
-  first (`/v1/convert`). A `.docx` (a zip with `word/document.xml`, judged by its entry names in `isDocx`) is stored as `.docx` and
-  the page reader turns its text (paragraphs, table rows; not the layout) into a PDF with `page_reader/docx_pdf.py`, using the DejaVu Sans font the image
-  installs; old `.doc`, ODT, Excel and HEIC stay listed only. A repeat (same bytes or same name) answers 200 with the
-  document already there. Files live under R2 `org/<org>/uploads/<case>/`, which reset-demo and the intake
-  discard delete. Rules in `src/domain/documents.ts`; the fixture's patient (`fixture_patients`, D1 only) is compared
-  with the case's patient and only the result (`matches`, `conflicts`, `cannot_verify`) leaves the server.
+  this path only). Every file is accepted, never refused for its type or origin (user decision 2026-10-18); only a
+  declared size over 100 MB (`UPLOAD_HARD_MAX_BYTES`, the Cloudflare request limit) answers 413 `file_too_large`.
+  The list says what was kept, never more (user decision 2026-12-13): `content_stored` and `unread_reason` (migration
+  0024) in the answer drive the page's chip (`app/app/components/uploads/chip.ts`).
+  - Where the org keeps content (`UPLOAD_STORE_ORGS`, deployed: `demo-a,demo-b,demo-c`, or
+    `UPLOAD_POLICY=store_unprocessed`), every file's bytes go to R2 under `org/<org>/uploads/<case>/<doc><ext>` with
+    their SHA-256, whatever the type (`storedTypeOf`: the type and extension from the bytes for PDF, JPEG/PNG and
+    `.docx`; else the declared type unless it is one sniffing would confirm or one a browser runs, and the name's plain
+    extension, else `application/octet-stream` and `.bin`). Only PDF, JPEG/PNG and `.docx` start the pipeline (a photo
+    is converted to a PDF first, `/v1/convert`; a `.docx`, a zip with `word/document.xml` judged by `isDocx`, has its
+    text turned into a PDF by `page_reader/docx_pdf.py`). Any other file (old `.doc`, ODT, Excel, HEIC, text) is
+    "stored, not read": `state` stays `stored`, `unread_reason = 'format'`. A file over `UPLOAD_MAX_BYTES` (20 MB) is
+    streamed to R2 without being read into memory (`streamToR2`: a `TransformStream` copies each chunk into a
+    `crypto.DigestStream`, a `FixedLengthStream` gives R2 the declared length and fails the put when the body is
+    shorter or longer), `unread_reason = 'too_large'`, and is not recognised as a fixture.
+  - Where the org keeps fixtures only (`UPLOAD_POLICY=fixtures_only`, not listed), only a registered synthetic
+    fixture's PDF is stored (`fixture_files` by SHA-256); any other file gets a listing row (name, size, media type,
+    uploader, time; `original_r2_key`, `sha256`, `fixture_id` NULL, `unread_reason = 'not_kept'`) and nothing in R2.
+    An empty file is listed everywhere (`'empty'`).
+  - A document with an `unread_reason` never counts as read: `autoStart` and `startRun` skip or refuse it
+    (`document_not_readable`), `levelOf` counts it as not covered, and it adds no fact, so it cannot satisfy a
+    missing-document check. `GET /documents/:id/original` serves a stored upload's original as a download only
+    (`Content-Disposition: attachment`, `Content-Security-Policy: sandbox`, nosniff), with the clinical access check
+    and one access-log line (`document.original`, size only).
+  - A repeat (same bytes, or for a listed file the same name) answers 200 with the document already there; a streamed
+    repeat deletes the object it just wrote. reset-demo and the intake discard delete `uploads/`. Rules in
+    `src/domain/documents.ts`; the fixture's patient (`fixture_patients`, D1 only) is compared with the case's patient
+    and only the result (`matches`, `conflicts`, `cannot_verify`) leaves the server.
 - Case merge: every document run ends by writing `fragment-pipeline.json` and starting `ProcessCaseWorkflow` (binding
   `PROCESS_CASE`), which composes the case's fragments into a stored run with producer `pipeline` (`store/case-merge.ts`,
   `packages/domain/src/fragments.ts`; step-6.md, "The case merge"). Only for orgs in `PIPELINE_ORGS`; a case with a
@@ -281,7 +298,7 @@ Design and contract: `docs/research/backend-steps/step-6.md`, section "As implem
   only in CI: the `main` deploy job runs `wrangler deploy -c page-reader.wrangler.jsonc` before the D1 migration (the
   token needs "Containers: Edit"), and `.github/workflows/pipeline.yml` builds it on every change to `pipeline/` and runs
   pytest inside it. Never build it locally. Step results hold ids, counts and codes only (`test/pipeline.test.ts`). Runs are
-  `pipeline_runs`, never the case's view. A kept upload starts a run at once (`autoStart` in
+  `pipeline_runs`, never the case's view. A kept upload the pipeline reads starts a run at once (`autoStart` in
   `src/routes/pipeline-start.ts`) where the pipeline runs for the org; an open intake starts its runs when it ends.
 - Local end to end with the real files:
 
@@ -339,7 +356,7 @@ answers in), `build.ts` (quote found in the part, mapped back to the original pa
 numbers, negation, status and readability checked; identity quarantine; request-without-result alert; fact IDs through
 `assignFactIds`), `identity.ts` (whose page is it), `dates.ts`. The prompt is `src/prompts/extract-facts-cs.ts`. The
 request body comes from `src/services/model-payload.ts`, shared with `callModel`, so pseudonymization and the gate are
-the same everywhere. No Workflow calls it yet.
+the same everywhere. ExtractDocumentWorkflow calls it (below).
 
 - **Measure every prompt or check change** with the offline harness and the evaluation (synthetic data only):
 
@@ -360,8 +377,9 @@ the same everywhere. No Workflow calls it yet.
 `src/workflows/extract-document.ts`, binding `EXTRACT_DOCUMENT`. It is the AI part of a document after its pipeline run
 and writes `<output_prefix>fragment-ai.json` for the case merge (contract: `docs/research/2026-10-20-case-merge-contract.md`).
 - **Off by default:** `MODEL_ORGS` lists the orgs it runs for (`"*"` all, `""` none), and the model must be configured
-  (`modelOn`). `startExtraction(env, {org, caseId, docId, runId})` is for the pipeline run's end to call (stream B wires it with ProcessCase; nothing calls it yet). It ends by
-  starting `PROCESS_CASE` when that binding exists.
+  (`modelOn`). ProcessDocumentWorkflow's step `start extraction` calls `startExtraction(env, {org, caseId, docId, runId})`
+  (instance `ai-<run>`) after its own case merge, except for a document of another patient or one without
+  `identity.json`. It ends by starting `PROCESS_CASE` when that binding exists.
 - **Steps:**
   - `plan`;
   - `read p<n>` for each page that needs vision (`domain/extract/plan.ts`): redact, model, `/v1/compare`, then
@@ -380,7 +398,42 @@ and writes `<output_prefix>fragment-ai.json` for the case merge (contract: `docs
   listed as unread; the pipeline's fragment keeps their facts quarantined.
 - **A step whose retries run out** (busy endpoint, page reader down) leaves its page or part unread with code `busy`;
   the fragment is still written. A newer pipeline run of the document stops this one (`run_not_current`).
+- **Every step's code is kept in the fragment** (`outcomes`, `packages/domain` `AiOutcome`: `read`, `extract`,
+  `withheld`, with part, pages and code; codes only), because the Workflow's own step output expires. When a part or
+  page was not read (any code but `identity_conflict`, which the pipeline's identity alert covers), the fragment carries
+  the alert `ai_not_read` (kind `unclear`, subject the document, Fluent `alert-ai-not-read` with `document`, `pages`,
+  `scope` pages or image, `reason` from `aiReason`, `code`); the case merge copies it into the run, and the case view
+  shows it first, whatever the MDT question.
+- **Status for the documents tab:** `GET /documents/:id/pipeline` answers `ai` (`wire.ts` `AiStatus`: off, queued,
+  running, done, failed; items, unread and image pages, codes, reason and its code, `finished_at`) from `fragment-ai.json`, else from the
+  instance `ai-<run>`, else from why no instance was started (`identity_conflict`, `identity_unchecked`,
+  `not_started` two minutes after the run ended). `DocPipeline.vue` polls it until the AI part ends, then
+  `stores/cases.ts` `refreshCase` reads the case again until its run is at least as new as `finished_at`.
 - **Tests:** `test/extract-document.test.ts`.
+
+## Diagnosing a case in production
+
+When an upload does not show up in a patient's views, find the step that dropped it, reading ids, states and codes only
+(never page text; the demo orgs hold synthetic data, but treat it as patient data). From `api/`, with `npx wrangler`
+logged in to the team account:
+
+1. Documents and runs: `wrangler d1 execute codebridge-mdt --remote --json --command "SELECT id, state, identity,
+   readability, unread_reason FROM documents WHERE org_id='<org>' AND case_id='<case>'"`, then `pipeline_runs`
+   (`state`, `error_code`, `stages_json`: the step results of the run without a model) and `extraction_runs` (the
+   stored case runs, `producer`, `model`).
+2. Model calls: `model_calls` for the case (`purpose`, `state`, `error_code`, `upstream_status`). A refusal before the
+   call (the identifier gate, `too_large`) writes no row here.
+3. The AI step: `wrangler workflows instances describe codebridge-extract-document ai-<pipeline run id>` lists each
+   step's result, e.g. `extract <part>` with `code: identifier_remains`. The engine keeps instances for a few days only.
+   The case merge is `codebridge-process-case`, the run without a model `codebridge-process-document` (instance id =
+   pipeline run id).
+4. The stored run: `wrangler r2 object get "codebridge-mdt/<r2_key from extraction_runs>" --remote -J eu --file <file>`
+   and count `facts` by kind and `checks` by result; every check `not_run` means the AI step read nothing.
+
+Known causes (2026-12-13): the case already has a prepared fixture run (`other_producer`, by design); the identifier
+gate refused a part (`identifier_remains`); the patient screen was not reloaded after the merge. The gate stays
+fail-closed: it refuses the call rather than masking what is left and sending the rest, because masking after the
+fact breaks the mapping that anchors quotes in the original text (Juro, 2026-12-13; revisit if refusals keep showing).
 
 ## Upload from a phone (issue #10)
 
@@ -392,7 +445,9 @@ Design and contract: `docs/design/PHONE-UPLOAD.md`, section "As implemented".
   `/upload-sessions/current/files`) are mounted before `auth()`: the phone is not logged in, the token in
   `Authorization: Bearer` is the credential, and the request acts for the session's creator (`actAsCreator`), whose
   role, membership and case state are checked again for every file. Files go through `receiveUpload` in
-  `src/routes/documents.ts`, the same path as a desktop upload.
+  `src/routes/documents.ts`, the same path as a desktop upload. The phone's answer carries the file's name and size
+  and what the server kept of it (`content_stored`, `unread_reason`), so the page says "Uloženo", "Uloženo,
+  nepřečteno", "Uložen jen název" or "Neuloženo" (a refusal, with the server's message), never only "sent".
 - Only `token_hash` (SHA-256) is stored. Never log the token, its hash or a file name; `test/upload-sessions.test.ts`
   checks the access log and the console output.
 - The phone page is `api/public/phone-upload.html`, staged as `.assets/u.html` (`/u`; no Worker route).

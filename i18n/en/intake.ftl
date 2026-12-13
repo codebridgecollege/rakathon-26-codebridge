@@ -8,7 +8,6 @@
 # Jméno lékaře (vlastník) -> Doctor's name (owner)
 # Odesílající pracoviště -> Referring department
 # Anamnéza -> History
-# Otázka na NOCO (otázka pro MDT) -> Question for NOCO (question for the MDT); NOCO is FNO's neuro-oncology centre
 # Kontrola čitelnosti -> Readability check
 # Pseudonymizace -> Pseudonymization
 # Extrakce údajů -> Data extraction
@@ -29,7 +28,7 @@ intake-only-doctor-or-coordinator = A patient is added by a doctor or the coordi
 
 ## Step 1: the referral form
 
-intake-form-intro = Fields follow the FNO form “Konzultace pacienta” (patient consultation). Required fields are marked *.
+intake-form-intro = Required fields are marked *.
 intake-field-first-name = First name
 intake-field-last-name = Surname
 intake-field-birth-number = Birth number
@@ -42,10 +41,10 @@ intake-field-email = Contact e-mail
 intake-field-phone = Contact phone
 intake-field-anamnesis = History
 intake-field-anamnesis-hint = optional, the assistant compiles it from the documentation
-intake-field-question = Question for NOCO (question for the MDT)
+intake-field-question = Question for the MDT
 intake-field-question-hint = optional, can be added later in the patient detail
 # The required mark " *" follows in the markup.
-intake-consent = I agree that FNO may use the personal data given here to process the request, under the GDPR.
+intake-consent = I consent to the processing of the personal data provided in GLIDE to handle this request in accordance with the GDPR.
 intake-continue = Continue
 intake-error-first-name = Enter the first name.
 intake-error-last-name = Enter the surname.
@@ -72,7 +71,7 @@ intake-fhir-bad-json = Import failed: the data are not valid JSON.
 ## Step 2: documents
 
 intake-docs-zone-title = Drag documents here
-intake-docs-zone-hint = or click to choose (PDF, DOC/DOCX, XLS/XLSX, ODT or ZIP, up to 20 MB)
+intake-docs-zone-hint = or click to choose (PDF, photos, Word .docx; other formats are stored but the assistant does not read them)
 intake-already-uploaded = Already uploaded: { $names }
 intake-back = Back
 intake-process = Process
@@ -96,7 +95,7 @@ intake-done-prepared = Processed { $docs ->
     [one] { $docs } document
    *[other] { $docs } documents
 } ({ $pages } p.), all readable. Missing documents: { $gaps }, shown in the patient detail.
-intake-done-listed = The documents are uploaded. The demo processes only the prepared documents of the demo patient; this record stays without extraction.
+intake-done-unprepared = The list above shows what was stored of the documents. There is no prepared data of the demo patient for them, so the record has no prepared extraction.
 intake-add = Add to database
 intake-saving = Saving…
 intake-added = Patient { $id } added to the database
@@ -107,6 +106,17 @@ upload-size-kb = { $size } kB
 upload-size-mb = { $size } MB
 upload-done = Uploaded
 upload-from-phone = from phone
+upload-sending = Sending…
+upload-failed = Not stored
+upload-listed = Only name and size stored
+upload-listed-title = This server stores the content of the prepared demo documents only; for other files it stores only the name and size.
+upload-listed-empty = The file is empty; only its name is stored.
+upload-listed-too-large = The file is too large; only its name and size are stored.
+upload-unread = Stored, not read
+upload-unread-format = The assistant does not read the { $ext } format; upload it as a PDF.
+upload-unread-format-unknown = The assistant does not read this format; upload it as a PDF.
+upload-unread-too-large = The file is too large to read; it is stored, but the assistant does not read it.
+upload-original = Download the original file
 upload-remove = Remove { $name }
 upload-withdrawn = Removed from the case
 upload-withdraw-wrong-patient = Another patient
@@ -119,14 +129,15 @@ upload-part-verify = verify
 uploads-zone-title = Drag files here
 uploads-zone-hint = or click to choose (PDF, images, Word)
 uploads-none = No documents uploaded.
-uploads-added = Uploaded: { $n ->
+uploads-sending = Sending { $n ->
     [one] { $n } file
    *[other] { $n } files
 }
 uploads-poor-readability = The document is poorly readable; request a better copy.
 uploads-poor-readability-reasons = The document is poorly readable; request a better copy. ({ $reasons })
 uploads-note = Demo: the assistant does not read uploaded files; apart from the prepared demo documents, only the file name and size are stored. In real use they are stored with the case and go through the readability check.
-uploads-note-read = Uploaded PDFs, photos (JPEG, PNG) and Word documents (.docx) are stored with the case and read at once: page reading, readability check, lab values. A Word document is read for its text, not its page layout. Other formats (such as an old .doc) keep only their name and size; upload them as PDF.
+uploads-note-read = Uploaded files are stored with the case. PDFs, photos (JPEG, PNG) and Word documents (.docx) are read at once: page reading, readability check, lab values. A Word document is read for its text, not its page layout. The assistant does not read other formats (such as an old .doc) or files that are too large; the list shows them as "Stored, not read"; upload them as PDF.
+uploads-note-kept = Uploaded files are stored with the case; this server does not read them yet.
 uploads-note-pipeline = Demo: apart from the prepared demo documents, only the file name and size are stored. In real use they are stored with the case and go through the readability check.
 
 ## "Upload from phone"

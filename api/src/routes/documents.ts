@@ -1,8 +1,10 @@
-// Uploads (step 6, slice a-1): one file per request to a case, the case's document list and removing an unprocessed
-// upload. Every file is accepted. In the shared demo (UPLOAD_POLICY=fixtures_only) only a registered synthetic fixture's
-// bytes go to R2; the body is read into memory and hashed first, and any other file is only listed (name, size,
-// uploader, time) with no content, hash or identity result kept. An org in UPLOAD_STORE_ORGS (the team's switch for demo
-// org B) keeps unknown PDFs and JPEG/PNG photos too. Design: step-6.md "As implemented".
+// Uploads (step 6, slice a-1): one file per request to a case, the case's document list, the original of a stored
+// upload, and removing an unprocessed upload. Every file is accepted. Where the org keeps content (UPLOAD_STORE_ORGS,
+// UPLOAD_POLICY=store_unprocessed) every file's bytes go to R2, whatever its type; one the pipeline cannot read (its
+// format, or over UPLOAD_MAX_BYTES, which is streamed to R2 without being read) is "stored, not read" and says why. In
+// an org that keeps fixtures only (UPLOAD_POLICY=fixtures_only), only a registered synthetic fixture's bytes go to R2;
+// any other file is only listed (name, size, uploader, time) with no content, hash or identity result kept, and the
+// list says so. Design: step-6.md "As implemented".
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "../types";
 import { E, numVar } from "../http/errors";
@@ -14,18 +16,21 @@ import {
   UP,
   compareIdentity,
   fileKind,
-  imageType,
-  DOCX_TYPE,
   isDocx,
   fileNameOf,
   keepsContent,
   listedLine,
   mediaTypeOf,
+  sizeCs,
+  storedTypeOf,
+  unreadReasonOf,
+  UPLOAD_HARD_MAX_BYTES,
   uploadLine,
   uploadPolicy,
   WITHDRAW_REASONS,
   withdrawReason,
   type Identity,
+  type UnreadReason,
 } from "../domain/documents";
 import { DomainError } from "@codebridge/domain/errors";
 import { audit } from "../middleware/audit";
@@ -87,6 +92,9 @@ export function docOut(d: DocRow) {
     fixture: !!d.fixture_id,
     // A listed file has no content on the server: nothing to process or show.
     content_stored: !!d.original_r2_key,
+    // Why the pipeline does not read this document (migration 0024): with content_stored, it is "stored, not read";
+    // without, only its name and size were kept. Null for a document the pipeline can read.
+    unread_reason: d.unread_reason as UnreadReason | null,
     state: d.state,
     state_cs: d.state ? STATE_CS[d.state] ?? d.state : null,
     state_detail_cs: d.state_detail_cs,
@@ -106,7 +114,8 @@ export function docOut(d: DocRow) {
 }
 
 const levelOf = (all: DocRow[]): "full" | "partial" | "none" => {
-  // A withdrawn or superseded document no longer counts towards what the case holds.
+  // A withdrawn or superseded document no longer counts towards what the case holds. A document the pipeline does not
+  // read (unread_reason) stays 'stored', so it never counts as covered: the case is at most "partial".
   const docs = all.filter((d) => d.lifecycle === "current");
   if (!docs.length) return "none";
   const covered = docs.filter((d) => d.origin === "seed" ? d.processing === "processed" : d.state === "prepared" || d.state === "processed").length;
@@ -124,24 +133,81 @@ export function assertUnlocked(u: UploadCtx) {
 // file is stored and listed exactly as a desktop one, under the desktop user who opened the session.
 export type UploadVia = { source: "phone"; sessionId: string } | null;
 
-// The upload itself, after the route checked who may upload to the case and applied its rate limit: reads the body,
-// keeps a registered fixture's bytes, lists anything else, and commits the row with its access-log line.
+// The upload itself, after the route checked who may upload to the case and applied its rate limit: reads the body
+// (or, over UPLOAD_MAX_BYTES where the org keeps content, streams it to R2), keeps what the org's policy keeps, lists
+// anything else, and commits the row with its access-log line.
 export async function receiveUpload(c: Context<AppEnv>, id: string, u: UploadCtx, breakGlass: string | null, via: UploadVia) {
   const max = numVar(c.env.UPLOAD_MAX_BYTES);
   const len = c.req.header("content-length");
   if (!len || !/^\d+$/.test(len)) throw UP.lengthRequired();
   const declared = Number(len);
   const name = fileNameOf(c.req.header("x-file-name"));
-  // An oversized file is listed without reading its body; an empty one has nothing to read.
+  const contentType = c.req.header("content-type") ?? null;
+  const body = c.req.raw.body;
+  if (declared > UPLOAD_HARD_MAX_BYTES) {
+    await body?.cancel().catch(() => {});
+    throw UP.tooLarge();
+  }
+  // An oversized file is not read into memory: where the org keeps content it is streamed to R2 (storeFile), else it is
+  // listed without reading its body. An empty one has nothing to read.
+  if (declared > max && body && uploadPolicy(c.env.UPLOAD_POLICY, c.var.viewer.org, c.env.UPLOAD_STORE_ORGS) === "store_unprocessed")
+    return storeFile(c, id, u, breakGlass, via, { bytes: null, stream: body, declared, name, contentType });
   let bytes: Uint8Array | null = null;
-  if (declared > 0 && declared <= max) bytes = await readLimited(c.req.raw.body, max);
-  else await c.req.raw.body?.cancel().catch(() => {});
+  if (declared > 0 && declared <= max) bytes = await readLimited(body, max);
+  else await body?.cancel().catch(() => {});
   if (bytes && bytes.length !== declared) throw E.badRequest();
-  return storeFile(c, id, u, breakGlass, via, { bytes, declared, name, contentType: c.req.header("content-type") ?? null });
+  return storeFile(c, id, u, breakGlass, via, { bytes, declared, name, contentType });
 }
 
-/** A file to store in a case: its bytes (null when too large to read), its declared size, name and media type. */
-export type IncomingFile = { bytes: Uint8Array | null; declared: number; name: string; contentType: string | null };
+// A download header for a stored name: an ASCII fallback (anything else as "_", no quote or backslash) and the RFC 8187
+// UTF-8 form, which encodeURIComponent leaves short of (it keeps ' ( ) * ! as they are; "zprava (2).pdf" is common).
+export const attachmentOf = (name: string) => {
+  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  const utf8 = encodeURIComponent(name).replace(/['()*!]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
+};
+
+/**
+ * Streams a request body of a known length to R2 and hashes it on the way, so a file over UPLOAD_MAX_BYTES is stored
+ * without being held in the Worker's memory. R2 needs the length up front: FixedLengthStream gives it, and fails the
+ * put when the body is shorter or longer than declared. Each chunk is copied for the hash before it goes on, so the
+ * digest never sees a buffer the R2 side has taken over. Answers the SHA-256 in hex, or throws (the caller deletes the
+ * key).
+ */
+async function streamToR2(bucket: R2Bucket, key: string, body: ReadableStream<Uint8Array>, length: number, contentType: string): Promise<string> {
+  const digest = new crypto.DigestStream("SHA-256");
+  // A failed upload rejects the digest too; it is awaited only on success, so its rejection is handled here.
+  digest.digest.catch(() => {});
+  const hash = digest.getWriter();
+  const tap = new TransformStream<Uint8Array, Uint8Array>({
+    async transform(chunk, ctl) {
+      const copy = chunk.slice();
+      ctl.enqueue(chunk);
+      await hash.write(copy);
+    },
+    async flush() {
+      await hash.close();
+    },
+  });
+  const fixed = new FixedLengthStream(length);
+  const piped = body.pipeThrough(tap).pipeTo(fixed.writable);
+  const [put, pipe] = await Promise.allSettled([bucket.put(key, fixed.readable, { httpMetadata: { contentType } }), piped]);
+  if (put.status === "rejected" || pipe.status === "rejected") {
+    // A body shorter or longer than declared is the client's fault (400, final); anything else (R2 failing) is the
+    // server's, so the caller may try again (a 5xx, which the phone page retries).
+    const short = pipe.status === "rejected" || Number(digest.bytesWritten) !== length;
+    await hash.abort().catch(() => {});
+    if (short) throw E.badRequest();
+    throw put.status === "rejected" ? put.reason : new Error("r2_put_failed");
+  }
+  return hex(await digest.digest);
+}
+
+/**
+ * A file to store in a case: its bytes (null when too large to read), or the request body to stream to R2 (a file
+ * over UPLOAD_MAX_BYTES where the org keeps content), its declared size, name and media type.
+ */
+export type IncomingFile = { bytes: Uint8Array | null; stream?: ReadableStream<Uint8Array>; declared: number; name: string; contentType: string | null };
 
 /**
  * Stores one file in a case exactly as an upload: the same policy, repeat and name rules, identity check, access-log
@@ -164,10 +230,24 @@ export async function storeFile(
   // Only a PDF can be a fixture; matching is by the bytes, so a renamed copy matches and an edited file does not.
   const sha0 = bytes && kind === "pdf" ? hex(await crypto.subtle.digest("SHA-256", bytes)) : null;
   const fx0 = sha0 ? await fixtureByHash(db, sha0) : null;
-  const keep = keepsContent(uploadPolicy(c.env.UPLOAD_POLICY, c.var.viewer.org, c.env.UPLOAD_STORE_ORGS), kind, fx0);
-  const image = kind === "image" && bytes ? imageType(bytes) : kind === "docx" ? { mediaType: DOCX_TYPE, ext: ".docx" } : null;
+  const keeps = keepsContent(uploadPolicy(c.env.UPLOAD_POLICY, c.var.viewer.org, c.env.UPLOAD_STORE_ORGS), kind, fx0);
+  // Content is kept only when there is some: an empty file, or an oversized NIS attachment (never fetched), is listed.
+  const keep = keeps && declared > 0 && (!!bytes || !!f.stream);
+  const unread = unreadReasonOf({ declared, keeps, content: !!bytes || !!f.stream, kind: f.stream ? null : kind });
+  const stored = storedTypeOf(kind, bytes, name, f.contentType);
+  const docId = `up-${newId()}`;
+  const key = keep ? orgKey(c.var.viewer.org, `uploads/${id}/${docId}${stored.ext}`) : null;
+  // A streamed file is hashed on its way to R2, so its object exists before the repeat check below; a repeat deletes it.
+  let sha: string | null = null;
+  if (key && f.stream) {
+    try {
+      sha = await streamToR2(c.env.DOCS, key, f.stream, declared, stored.mediaType);
+    } catch (e) {
+      await c.env.DOCS.delete(key).catch(() => {});
+      throw e;
+    }
+  } else if (keep && bytes) sha = sha0 ?? hex(await crypto.subtle.digest("SHA-256", bytes));
   // Nothing derived from a file that is not kept stays on the server, not even its hash.
-  const sha = keep ? (sha0 ?? (bytes ? hex(await crypto.subtle.digest("SHA-256", bytes)) : null)) : null;
   const fx = keep ? fx0 : null;
   // A repeat upload (the same stored bytes, or a listed file of the same name) answers with the document already
   // there, so the page never shows a refusal for it. Seeded documents are not repeats: they are the case's own record.
@@ -176,7 +256,10 @@ export async function storeFile(
   const dup = await orgQuery(c, `SELECT id FROM documents WHERE org_id = ?org AND case_id = ?1 AND origin = 'upload' AND lifecycle = 'current' AND ((?2 IS NOT NULL AND sha256 = ?2)
          OR (?2 IS NULL AND sha256 IS NULL AND file_name = ?3 AND (?4 IS NULL OR upload_session_id = ?4))) LIMIT 1`, id, sha, name, via?.sessionId ?? null)
     .first<{ id: string }>();
-  if (dup) return { document: docOut((await documentRow(db, c.var.viewer.org, dup.id))!), status: 200 as const, docId: dup.id, repeat: true };
+  if (dup) {
+    if (key && f.stream) await c.env.DOCS.delete(key).catch(() => {});
+    return { document: docOut((await documentRow(db, c.var.viewer.org, dup.id))!), status: 200 as const, docId: dup.id, repeat: true };
+  }
   // A different file under a name the case already has is kept under "name (2)", so it is stored, logged and checked
   // for the wrong patient like any other (UNIQUE(case_id, file_name)).
   const taken = new Set(
@@ -188,28 +271,24 @@ export async function storeFile(
   for (let n = 2; taken.has(fileName); n++) fileName = `${stem} (${n})${ext}`;
 
   const identity: Identity | null = fx && fx.fx_full_name ? compareIdentity({ full_name: fx.fx_full_name, birth_number: fx.fx_birth_number }, u) : fx ? "cannot_verify" : null;
-  const docId = `up-${newId()}`;
-  // A kept image (a phone photo of a page) is stored as it came, under its own type; the pipeline converts it to a PDF
-  // in its own output, so the original stays unchanged.
-  const stored = image ?? { mediaType: "application/pdf", ext: ".pdf" };
-  const key = keep ? orgKey(c.var.viewer.org, `uploads/${id}/${docId}${stored.ext}`) : null;
   const at = isoNow();
   // R2 first, so D1 never points at a missing object; the batch below deletes nothing if it fails, so the object is
-  // removed here (and the reset clears uploads/ in any case).
+  // removed here (and the reset clears uploads/ in any case). A kept image (a phone photo of a page) is stored as it
+  // came, under its own type; the pipeline converts it to a PDF in its own output, so the original stays unchanged.
   if (key && bytes) await c.env.DOCS.put(key, bytes, { httpMetadata: { contentType: stored.mediaType }, sha256: sha! });
   const t = tx(c, breakGlass).onConstraint(/UNIQUE constraint failed: documents\.org_id, documents\.case_id|documents_case_sha/, () => UP.duplicate());
   t.guard("unlocked", UNLOCKED_COND, [id, id], () => UP.locked());
   t.guard("count", "(SELECT COUNT(*) FROM documents WHERE org_id = ?org AND case_id = ? AND lifecycle = 'current') < ?", [id, MAX_DOCUMENTS_PER_CASE], () => UP.tooMany());
   t.run(
     `INSERT INTO documents (org_id, id, case_id, file_name, media_type, page_count, original_r2_key, sha256, size_bytes, origin, processing,
-       uploaded_by, created_at, state, fixture_id, identity, title_cs, doc_type, doc_date, source, upload_session_id)
-     VALUES (?org, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'upload', 'unprocessed', ?9, ?10, 'stored', ?11, ?12, ?13, ?14, ?15, ?16, ?17)`,
+       uploaded_by, created_at, state, fixture_id, identity, title_cs, doc_type, doc_date, source, upload_session_id, unread_reason)
+     VALUES (?org, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'upload', 'unprocessed', ?9, ?10, 'stored', ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)`,
     docId, id, fileName, keep ? stored.mediaType : mediaTypeOf(f.contentType ?? undefined), fx?.page_count ?? 0, key, sha, declared, c.var.viewer.id, at,
-    fx?.fixture_id ?? null, identity, fx?.title_cs ?? null, fx?.doc_type ?? null, fx?.doc_date ?? null, via?.source ?? null, via?.sessionId ?? null,
+    fx?.fixture_id ?? null, identity, fx?.title_cs ?? null, fx?.doc_type ?? null, fx?.doc_date ?? null, via?.source ?? null, via?.sessionId ?? null, unread,
   );
   extra?.(t, docId);
   const phone = via?.source === "phone";
-  t.audit({ action: "document.upload", what_cs: sha ? uploadLine(declared, sha, phone, !!image) : listedLine(declared, phone), case_id: id, target_type: "document", target_id: docId });
+  t.audit({ action: "document.upload", what_cs: sha ? uploadLine(declared, sha, phone, kind, unread) : listedLine(declared, phone), case_id: id, target_type: "document", target_id: docId });
   // The reviewer sees that a document of another patient reached this case; the line names no one.
   if (identity === "conflicts")
     t.audit({ action: "document.identity_conflict", what_cs: "nahraný dokument patří podle registru ukázkových dat jinému pacientovi", case_id: id, target_type: "document", target_id: docId });
@@ -219,9 +298,10 @@ export async function storeFile(
     if (key) await c.env.DOCS.delete(key).catch(() => {});
     throw e;
   }
-  // A kept file is read at once where the pipeline runs for this org (team decision: process on upload, the list shows
-  // "zpracovává se"); where PIPELINE_ORGS lists the org, and an open intake waits for its end.
-  if (key) await autoStart(c, [docId], breakGlass);
+  // A kept file the pipeline reads is read at once where the pipeline runs for this org (team decision: process on
+  // upload, the list shows "zpracovává se"); where PIPELINE_ORGS lists the org, and an open intake waits for its end.
+  // A file it does not read stays "stored, not read" (autoStart skips it too).
+  if (key && !unread) await autoStart(c, [docId], breakGlass);
   const row = await documentRow(db, c.var.viewer.org, docId);
   return { document: docOut(row!), status: 201 as const, docId, repeat: false };
 }
@@ -257,6 +337,25 @@ export const documents = new Hono<AppEnv>()
         parts: parts.find((p) => p.id === d.id)?.parts ?? [],
         alerts: alerts.filter((a) => a.document_id === d.id).map((a) => ({ kind: a.kind, message: { id: a.message_id, args: JSON.parse(a.args_json) as Record<string, string> } })),
       })),
+    });
+  })
+  // The original of a stored upload, as it came, for a file the pipeline does not read (the page images of a read one
+  // are in the source viewer) and for any other stored upload. Always a download: an uploaded file of any type must
+  // never act as a page of the app, so it is an attachment under nosniff (index.ts) and a sandbox policy. Clinical
+  // content, so the same access as a page of the document, with one access-log line that names no file.
+  .get("/documents/:id/original", async (c) => {
+    const d = await documentRow(c.env.DB, c.var.viewer.org, c.req.param("id"));
+    if (!d) throw UP.notFound();
+    await openCase(c, d.case_id, "clinical");
+    if (d.origin !== "upload" || d.lifecycle !== "current" || !d.original_r2_key) throw UP.noOriginal();
+    const o = await c.env.DOCS.get(d.original_r2_key);
+    if (!o) throw UP.noOriginal();
+    await audit(c, { action: "document.original", case_id: d.case_id, document_id: d.id, what_cs: `stáhl(a) původní soubor dokumentu (${sizeCs(o.size)})` });
+    return c.body(o.body, 200, {
+      "Content-Type": o.httpMetadata?.contentType || "application/octet-stream",
+      "Content-Length": String(o.size),
+      "Content-Disposition": attachmentOf(d.file_name),
+      "Content-Security-Policy": "sandbox",
     });
   })
   .delete("/documents/:id", async (c) => {

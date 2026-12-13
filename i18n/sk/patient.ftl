@@ -285,15 +285,10 @@ patient-state-tt = TT
 patient-state-ps = PS (ECOG)
 patient-state-exam-undated = dátum neuvedený
 
-## "+ Nahrať dokument" (a demonstration dialog: it stores nothing)
+## "+ Nahrať dokument" (the case's upload list in a dialog)
 
 patient-upload-title = Nahrať dokument
 patient-upload-heading = Nahrať dokument · { $id }
-patient-upload-drop = Presuňte PDF, DOCX alebo fotografiu správy
-patient-upload-pick = Vybrať súbory
-patient-upload-done-label = Nahrané:
-patient-upload-done = kontrola čitateľnosti prebehla, dokument sa pridá do zoznamu. V ukážke sa nič neukladá.
-patient-upload-note = Po nahraní prebehne kontrola čitateľnosti; pri zlej kvalite aplikácia požiada o lepšiu kópiu.
 
 ## Break-the-glass (a doctor outside the case's team, with a stated reason)
 
@@ -418,6 +413,20 @@ patient-docs-pipe-diff-same = {" "}zhodných,{" "}
 patient-docs-pipe-diff-verify = {" "}na overenie
 patient-docs-pipe-diff-silent = { $n } inak bez označenia
 patient-docs-pipe-diff-missing = nenájdené: { $n }
+
+## The AI part of a document. See the Czech file.
+patient-docs-ai-queued = AI dokument prečíta, keď na neho príde rad…
+patient-docs-ai-running = AI číta dokument…
+patient-docs-ai-done = { $n ->
+    [one] AI: { $n } údaj
+    [few] AI: { $n } údaje
+    [many] AI: { $n } údaja
+   *[other] AI: { $n } údajov
+}
+patient-docs-ai-off = AI nie je na serveri zapnutá.
+patient-docs-ai-failed = AI dokument neprečítala. { ai-not-read-reason }
+patient-docs-ai-partial = AI neprečítala strany { $pages }. { ai-not-read-reason }
+patient-docs-ai-image = AI neprečítala obraz strán { $pages }; údaje z nich sú z textového čítania. { ai-not-read-reason }
 
 ## Laboratórium
 

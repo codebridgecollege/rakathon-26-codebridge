@@ -17,7 +17,7 @@ export const S02_FILES = [
   "07-laborator-2026-10-06.pdf",
 ].map((f) => path.join(S02_DIR, f));
 export const S02_RC = "585614/4019";
-export const CONSENT = /^Souhlasím, aby FNO použila uvedené osobní údaje/;
+export const CONSENT = /^Souhlasím se zpracováním uvedených osobních údajů v systému GLIDE/;
 
 export function newPatientDialog(app: App): Locator {
   return app.dialog("Nový pacient");

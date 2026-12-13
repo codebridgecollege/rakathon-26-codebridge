@@ -8,7 +8,6 @@
 # Jméno lékaře (vlastník) -> Meno lekára (vlastník)
 # Odesílající pracoviště -> Odosielajúce pracovisko
 # Anamnéza -> Anamnéza
-# Otázka na NOCO (otázka pro MDT) -> Otázka na NOCO (otázka pre MDT); NOCO is FNO's neuro-oncology centre, kept as a name
 # Kontrola čitelnosti -> Kontrola čitateľnosti
 # Pseudonymizace -> Pseudonymizácia
 # Extrakce údajů -> Extrakcia údajov
@@ -30,7 +29,7 @@ intake-only-doctor-or-coordinator = Pacienta zakladá lekár alebo koordinátork
 
 ## Step 1: the referral form
 
-intake-form-intro = Polia podľa formulára FNO „Konzultace pacienta“. Povinné polia sú označené *.
+intake-form-intro = Povinné polia sú označené *.
 intake-field-first-name = Meno
 intake-field-last-name = Priezvisko
 intake-field-birth-number = Rodné číslo
@@ -43,10 +42,10 @@ intake-field-email = Kontaktný e-mail
 intake-field-phone = Kontaktný telefón
 intake-field-anamnesis = Anamnéza
 intake-field-anamnesis-hint = nepovinné, asistent ju zostaví z dokumentácie
-intake-field-question = Otázka na NOCO (otázka pre MDT)
+intake-field-question = Otázka pre MDT
 intake-field-question-hint = nepovinné, dá sa doplniť neskôr v detaile pacienta
 # The required mark " *" follows in the markup.
-intake-consent = Súhlasím, aby FNO použila uvedené osobné údaje na spracovanie požiadavky podľa GDPR.
+intake-consent = Súhlasím so spracovaním uvedených osobných údajov v systéme GLIDE na účely vybavenia požiadavky v súlade s GDPR.
 intake-continue = Pokračovať
 intake-error-first-name = Vyplňte meno.
 intake-error-last-name = Vyplňte priezvisko.
@@ -73,7 +72,7 @@ intake-fhir-bad-json = Import sa nepodaril: údaje nie sú platný JSON.
 ## Step 2: documents
 
 intake-docs-zone-title = Presuňte dokumenty sem
-intake-docs-zone-hint = alebo kliknite a vyberte (PDF, DOC/DOCX, XLS/XLSX, ODT alebo ZIP, najviac 20 MB)
+intake-docs-zone-hint = alebo kliknite a vyberte (PDF, fotografie, Word .docx; iné formáty sa uložia, ale asistent ich nečíta)
 intake-already-uploaded = Už nahrané: { $names }
 intake-back = Späť
 intake-process = Spracovať
@@ -99,7 +98,7 @@ intake-done-prepared = { $docs ->
     [many] Spracovaného { $docs } dokumentu
    *[other] Spracovaných { $docs } dokumentov
 } ({ $pages } s.), všetky dobre čitateľné. Chýbajúce podklady: { $gaps }, zobrazia sa v detaile pacienta.
-intake-done-listed = Dokumenty sú nahrané. Ukážka spracúva len pripravené dokumenty ukážkového pacienta, tento záznam zostane bez extrakcie.
+intake-done-unprepared = Zoznam vyššie ukazuje, čo sa z dokumentov uložilo. Pripravené dáta ukážkového pacienta k nim nie sú, záznam teda nemá vopred pripravenú extrakciu.
 intake-add = Pridať do databázy
 intake-saving = Ukladám…
 intake-added = Pacient { $id } pridaný do databázy
@@ -110,6 +109,17 @@ upload-size-kb = { $size } kB
 upload-size-mb = { $size } MB
 upload-done = Nahrané
 upload-from-phone = z telefónu
+upload-sending = Odosiela sa…
+upload-failed = Neuložené
+upload-listed = Uložený len názov a veľkosť
+upload-listed-title = Tento server ukladá obsah len pri pripravených ukážkových dokumentoch; pri ostatných súboroch uloží len názov a veľkosť.
+upload-listed-empty = Súbor je prázdny; uložený je len jeho názov.
+upload-listed-too-large = Súbor je príliš veľký; uložený je len jeho názov a veľkosť.
+upload-unread = Uložené, neprečítané
+upload-unread-format = Formát { $ext } asistent nečíta; nahrajte ho ako PDF.
+upload-unread-format-unknown = Tento formát asistent nečíta; nahrajte ho ako PDF.
+upload-unread-too-large = Súbor je príliš veľký na čítanie; je uložený, ale asistent ho nečíta.
+upload-original = Stiahnuť pôvodný súbor
 upload-remove = Odobrať { $name }
 upload-withdrawn = Odobraté z prípadu
 upload-withdraw-wrong-patient = Iný pacient
@@ -122,7 +132,7 @@ upload-part-verify = overiť
 uploads-zone-title = Presuňte súbory sem
 uploads-zone-hint = alebo kliknite a vyberte (PDF, obrázky, Word)
 uploads-none = Žiadne dokumenty nie sú nahrané.
-uploads-added = Nahrané: { $n ->
+uploads-sending = Odosielam { $n ->
     [one] { $n } súbor
     [few] { $n } súbory
     [many] { $n } súboru
@@ -131,7 +141,8 @@ uploads-added = Nahrané: { $n ->
 uploads-poor-readability = Dokument je zle čitateľný, vyžiadajte lepšiu kópiu.
 uploads-poor-readability-reasons = Dokument je zle čitateľný, vyžiadajte lepšiu kópiu. ({ $reasons })
 uploads-note = Ukážka: asistent nahrané súbory nečíta; okrem pripravených ukážkových dokumentov sa ukladá len názov a veľkosť súboru. V skutočnej prevádzke sa uložia k prípadu a prejdú kontrolou čitateľnosti.
-uploads-note-read = Nahrané PDF, fotografie (JPEG, PNG) a dokumenty Word (.docx) sa uložia k prípadu a hneď sa prečítajú: čítanie strán, kontrola čitateľnosti, laboratórne hodnoty. Z Wordu sa číta text, nie vzhľad strany. Iné formáty (napr. starý .doc) sa uložia len ako názov a veľkosť; nahrajte ich ako PDF.
+uploads-note-read = Nahrané súbory sa uložia k prípadu. PDF, fotografie (JPEG, PNG) a dokumenty Word (.docx) sa hneď prečítajú: čítanie strán, kontrola čitateľnosti, laboratórne hodnoty. Z Wordu sa číta text, nie vzhľad strany. Iné formáty (napr. starý .doc) a príliš veľké súbory asistent nečíta; v zozname sú ako „Uložené, neprečítané“, nahrajte ich ako PDF.
+uploads-note-kept = Nahrané súbory sa uložia k prípadu; tento server ich zatiaľ nečíta.
 uploads-note-pipeline = Ukážka: okrem pripravených ukážkových dokumentov sa ukladá len názov a veľkosť súboru. V skutočnej prevádzke sa uložia k prípadu a prejdú kontrolou čitateľnosti.
 
 ## "Nahrať z telefónu"

@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { introspectWorkflow } from "cloudflare:test";
-import { mockFetch } from "./helpers";
+import { call, mockFetch } from "./helpers";
 import { FAKE_NAME, loadFixture } from "./data";
 import { modelOn } from "../src/workflows/extract-document";
 import { testEnv } from "./helpers";
@@ -94,6 +94,12 @@ async function run() {
 }
 
 const fragment = async () => (await env.DOCS.get(`${PREFIX}fragment-ai.json`))!.json<any>();
+// The documents tab's poll (GET /documents/:id/pipeline) as the case's doctor, with the test env's bindings.
+const aiOf = async (over: Record<string, unknown> = {}) => {
+  const r = await call(`/api/documents/${DOC}/pipeline`, { headers: { "x-demo-user": "d2p1" } }, testEnv(over));
+  expect(r.status).toBe(200);
+  return ((await r.json()) as any).ai;
+};
 
 describe("ExtractDocumentWorkflow", () => {
   it("reads the page that needs it from the redacted image, extracts per part, never sends another patient's page, and writes the fragment", async () => {
@@ -118,7 +124,14 @@ describe("ExtractDocumentWorkflow", () => {
     expect(vision.verify).toEqual([[VISION_P1.indexOf("C20"), VISION_P1.indexOf("C20") + 3]]);
 
     const f = await fragment();
+    // Another patient's page withheld raises no AI alert: the pipeline's identity alert says why.
     expect(f).toMatchObject({ schema: "codebridge.fragment/1", producer: "ai", document_id: DOC, pipeline_run: "pl-1", parts: [`${DOC}/p0`, `${DOC}/p1`], alerts: [] });
+    expect(f.outcomes).toEqual([
+      { step: "read", part: null, pages: [1], code: null },
+      { step: "extract", part: `${DOC}/p0`, pages: [1], code: null },
+      { step: "withheld", part: null, pages: [2], code: "identity_conflict" },
+    ]);
+    expect(await aiOf()).toMatchObject({ state: "done", facts: 1, unread_pages: [2], image_pages: [], codes: ["identity_conflict"], reason: "identity_conflict" });
     expect(f.stages.map((s: { name: string }) => s.name)).toEqual(["read_pages", "extract_facts"]);
     expect(f.facts.map((x: any) => [x.draft_id, x.kind, x.quarantined, x.certainty])).toEqual([
       [`ai:${DOC}:1`, "diagnosis", false, "verify"], // the vision and Tesseract readings disagree on "C20"
@@ -156,6 +169,53 @@ describe("ExtractDocumentWorkflow", () => {
     const meta = f.checks.find((c: any) => c.looks_for === "metastasis");
     expect(meta).toMatchObject({ result: "nothing_found", unreadable: [{ document_id: DOC, part: `${DOC}/p1`, page: 2 }] });
     expect(await inst.waitForStepResult({ name: `extract ${DOC}/p1` })).toEqual({ part: 1, code: "refused", facts: 0 });
+    // The code outlives the Workflow's output: in the fragment, in its alert, and in the documents tab's poll.
+    expect(f.outcomes.find((o: any) => o.part === `${DOC}/p1`)).toEqual({ step: "extract", part: `${DOC}/p1`, pages: [2], code: "refused" });
+    expect(f.alerts).toEqual([
+      { rule: "ai_not_read", subject: DOC, kind: "unclear", facts: [], message: { id: "alert-ai-not-read", args: { document: DOC, pages: "2", scope: "pages", reason: "refused", code: "refused" } }, note: null },
+    ]);
+    expect(await aiOf()).toMatchObject({ state: "done", facts: 1, unread_pages: [2], codes: ["refused"], reason: "refused" });
+  });
+
+  it("leaves a document the model never read loud: every part's code in the fragment, an alert, and a failed AI state", async () => {
+    // The org's budget is used up (as in production, the gate refused every call before anything was sent).
+    await env.DB.prepare(
+      `INSERT INTO model_calls (id, org_id, case_id, purpose, prompt_ref, prompt_sha256, provider, model, input_sha256, pages, images, input_chars, state, created_at)
+       VALUES ('mc-full', 'demo-a', 'NO-A', 'extract_facts', 'x@1', ?1, 'p', 'm', ?1, 600, 0, 0, 'done', ?2)`,
+    ).bind("d".repeat(64), new Date().toISOString()).run();
+    await putJson(`${PREFIX}identity.json`, { result: "matches", pages: [{ n: 1, result: "matches" }, { n: 2, result: "matches" }] });
+    const m = mocks(() => answer(JSON.stringify({ facts: [] })));
+    const { wf, inst } = await run();
+    await using _ = wf;
+    await inst.waitForStatus("complete");
+    expect(m.sentToModel).toEqual([]);
+    const f = await fragment();
+    expect(f.facts).toEqual([]);
+    expect(f.outcomes.map((o: any) => [o.step, o.pages, o.code])).toEqual([
+      ["read", [1], "budget_org"],
+      ["extract", [1], "budget_org"],
+      ["extract", [2], "budget_org"],
+    ]);
+    expect(f.alerts.map((a: any) => [a.rule, a.message.args])).toEqual([["ai_not_read", { document: DOC, pages: "1, 2", scope: "pages", reason: "budget", code: "budget_org" }]]);
+    expect(await inst.waitForStepResult({ name: "fragment" })).toMatchObject({ facts: 0, codes: ["budget_org"] });
+    const ai = await aiOf();
+    expect(ai).toMatchObject({ state: "failed", facts: 0, unread_pages: [1, 2], image_pages: [1], codes: ["budget_org"], reason: "budget", code: "budget_org" });
+    expect(Date.parse(ai.finished_at)).toBeGreaterThan(0);
+  });
+
+  it("says in the documents tab why no AI ran for a document: off, never started, another patient's, never checked", async () => {
+    // No instance and no fragment; the pipeline run ended long ago.
+    expect(await aiOf({ MODEL_ORGS: "" })).toMatchObject({ state: "off", codes: [] });
+    expect(await aiOf()).toMatchObject({ state: "failed", codes: ["not_started"], reason: "other" });
+    await env.DOCS.delete(`${PREFIX}identity.json`);
+    expect(await aiOf()).toMatchObject({ state: "failed", codes: ["identity_unchecked"], reason: "identity" });
+    await env.DB.prepare("UPDATE documents SET identity = 'conflicts' WHERE id = ?1").bind(DOC).run();
+    expect(await aiOf()).toMatchObject({ state: "failed", codes: ["identity_conflict"], reason: "identity_conflict" });
+    // A run that just ended waits for its AI part.
+    await env.DB.prepare("UPDATE documents SET identity = NULL WHERE id = ?1").bind(DOC).run();
+    await putJson(`${PREFIX}identity.json`, { result: "matches", pages: [{ n: 1, result: "matches" }] });
+    await env.DB.prepare("UPDATE pipeline_runs SET finished_at = ?1 WHERE id = 'pl-1'").bind(new Date().toISOString()).run();
+    expect(await aiOf()).toMatchObject({ state: "queued" });
   });
 
   it("refuses an answer without its facts list in the extract step", async () => {
@@ -167,6 +227,7 @@ describe("ExtractDocumentWorkflow", () => {
     expect(await inst.waitForStepResult({ name: `extract ${DOC}/p1` })).toEqual({ part: 1, code: "bad_output", facts: 0 });
     const f = await fragment();
     expect(f.checks[0].unreadable.map((u: any) => u.page)).toEqual([2]);
+    expect(f.alerts.map((a: any) => a.message.args)).toEqual([{ document: DOC, pages: "2", scope: "pages", reason: "other", code: "bad_output" }]);
   });
 
   it("sends nothing without identity.json, nothing of a document marked as another patient's, and no page identity.json does not list", async () => {
@@ -178,6 +239,8 @@ describe("ExtractDocumentWorkflow", () => {
     await wf[Symbol.asyncDispose]();
     expect(m.sentToModel).toEqual([]);
     expect((await fragment()).checks[0].unreadable.map((u: any) => u.page)).toEqual([1, 2]);
+    // Pages never checked for identity have no identity alert: the AI's own alert names them.
+    expect((await fragment()).alerts.map((a: any) => a.message.args)).toEqual([{ document: DOC, pages: "1, 2", scope: "pages", reason: "identity", code: "identity_unchecked" }]);
 
     // The registry's verdict on the document, though identity.json says the pages match.
     await putJson(`${PREFIX}identity.json`, { result: "matches", pages: [{ n: 1, result: "matches" }, { n: 2, result: "matches" }] });

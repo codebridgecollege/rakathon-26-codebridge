@@ -258,15 +258,10 @@ patient-state-tt = TT
 patient-state-ps = PS (ECOG)
 patient-state-exam-undated = datum neuvedeno
 
-## "+ Nahrát dokument" (a demonstration dialog: it stores nothing)
+## "+ Nahrát dokument" (the case's upload list in a dialog)
 
 patient-upload-title = Nahrát dokument
 patient-upload-heading = Nahrát dokument · { $id }
-patient-upload-drop = Přetáhněte PDF, DOCX nebo fotografii zprávy
-patient-upload-pick = Vybrat soubory
-patient-upload-done-label = Nahráno:
-patient-upload-done = kontrola čitelnosti proběhla, dokument se přidá do seznamu. V maketě se nic neukládá.
-patient-upload-note = Po nahrání proběhne kontrola čitelnosti; při špatné kvalitě aplikace požádá o lepší kopii.
 
 ## Break-the-glass (a doctor outside the case's team, with a stated reason)
 
@@ -391,6 +386,21 @@ patient-docs-pipe-diff-same = {" "}shodných,{" "}
 patient-docs-pipe-diff-verify = {" "}k ověření
 patient-docs-pipe-diff-silent = { $n } jinak bez označení
 patient-docs-pipe-diff-missing = { $n } nenalezeno
+
+## The AI part of a document (ExtractDocumentWorkflow), next to the reading without AI
+patient-docs-ai-queued = AI dokument přečte, jakmile na něj přijde řada…
+patient-docs-ai-running = AI čte dokument…
+patient-docs-ai-done = { $n ->
+    [one] AI: { $n } údaj
+    [few] AI: { $n } údaje
+    [many] AI: { $n } údaje
+   *[other] AI: { $n } údajů
+}
+patient-docs-ai-off = AI není na serveru zapnutá.
+# Uses ai-not-read-reason (alerts.ftl) with the same $reason and $code.
+patient-docs-ai-failed = AI dokument nepřečetla. { ai-not-read-reason }
+patient-docs-ai-partial = AI nepřečetla strany { $pages }. { ai-not-read-reason }
+patient-docs-ai-image = AI nepřečetla obraz stran { $pages }; údaje z nich jsou z textového čtení. { ai-not-read-reason }
 
 ## Laboratoř
 

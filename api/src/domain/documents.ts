@@ -1,18 +1,18 @@
-// Uploads (step 6, slice a-1): which files are stored and which are only listed, how a registered fixture's patient is
-// compared with the case's patient, and the Czech labels of a document's state. Pure: the route reads the body, the
-// registry and the case, and passes them in.
+// Uploads (step 6, slice a-1): which files are stored, which of them the pipeline reads, which are only listed, how a
+// registered fixture's patient is compared with the case's patient, and the Czech labels of a document's state. Pure:
+// the route reads the body, the registry and the case, and passes them in.
 import { DomainError, type DomainStatus } from "@codebridge/domain/errors";
 
-// The shared demo stores the content of known synthetic files only (decision 2026-10-17): any other file would be data
-// without clearance in a database everyone can read. Such a file is still accepted and listed, by its name, size,
-// uploader and time, so the demo never refuses an upload (user decision 2026-10-18). store_unprocessed (team staging and
-// local work) also stores unknown PDFs.
+// Two policies. fixtures_only keeps the content of a registered synthetic fixture only (decision 2026-10-17): any
+// other file is accepted and listed by its name, size, uploader and time, so the demo never refuses an upload (user
+// decision 2026-10-18), and the list says that only the name and size were kept (user decision 2026-12-13: the app
+// must not tell its users a file was stored when it was not). store_unprocessed keeps every file's content, whatever
+// its type or size; the pipeline reads only what it can (readableKind) and the rest is "stored, not read".
 //
 // Per org: UPLOAD_STORE_ORGS lists the orgs (comma-separated ids) whose uploads keep their content whatever
-// UPLOAD_POLICY says. It is the team's switch for demo org B, where the team tests the pipeline on its own synthetic
-// files; it stays empty on the deployed host until the team turns it on, because anyone with a demo account can act
-// in org B and its demo reset wipes it. Demo org A may be listed too (Soňa, 2026-11-05: she wants the reading on in both);
-// its prepared runs stay as they are, because the case merge leaves a case whose run came from a fixture alone.
+// UPLOAD_POLICY says. The deployed host lists every demo org (Soňa, 2026-11-05, for org A; the team for B and C), so
+// the demo orgs must hold synthetic files only: anyone with a demo account can act in them. Juro takes responsibility
+// for removing and reporting any uncleared data uploaded there (2026-12-13, DATA-PROTECTION.md).
 export type UploadPolicy = "fixtures_only" | "store_unprocessed";
 export const uploadPolicy = (v: string | undefined, org?: string, storeOrgs?: string): UploadPolicy => {
   const listed = String(storeOrgs ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -30,6 +30,9 @@ export const UP = {
   // Only when two uploads of the same file race; a plain repeat answers with the document already there.
   duplicate: u(409, "duplicate", "Tento dokument už je u případu nahraný."),
   locked: u(409, "case_locked", "Případ je uzavřený nebo má schválený závěr, nahrávání je uzamčeno."),
+  tooLarge: u(413, "file_too_large", "Soubor je větší než 100 MB; server ho nepřijme."),
+  notReadable: u(409, "document_not_readable", "Tento soubor asistent nečte (formát nebo velikost); nahrajte jej jako PDF."),
+  noOriginal: u(404, "no_original", "U dokumentu není uložený původní soubor."),
   tooMany: u(409, "too_many_documents", `Případ má už ${MAX_DOCUMENTS_PER_CASE} dokumentů, další nelze nahrát.`),
   notFound: u(404, "document_not_found", "Dokument nebyl nalezen."),
   notRemovable: u(409, "document_not_removable", "Odebrat lze jen nahraný dokument, který se zatím nezpracoval."),
@@ -39,16 +42,34 @@ export const UP = {
   badName: u(422, "invalid_input", "Chybí název souboru (X-File-Name)."),
 };
 
-// Whether the bytes are kept: a registered fixture always, an unknown PDF, a JPEG/PNG image (a phone photo of a
-// page) or a Word document (.docx) only under store_unprocessed, anything else never. The page reader turns a Word
-// document into a PDF of its text (not its layout: LibreOffice would make the image several hundred MB larger). Other
-// Office files (.doc, ODT, Excel) stay listed only; the doctor uploads a PDF instead. HEIC photos are not read either (PyMuPDF and Pillow cannot decode them without another library); phones
-// send JPEG from a browser's file picker. A file that is not kept leaves only its listing row.
+// Whether the bytes are kept: everything under store_unprocessed; under fixtures_only only a registered fixture's PDF
+// (a referral fixture is read by the intake form, not kept as a document).
 export function keepsContent(policy: UploadPolicy, kind: FileKind | null, fixture: { kind: string } | null): boolean {
-  if (kind === "pdf" && fixture) return fixture.kind !== "referral";
-  if (kind === "pdf" || kind === "image" || kind === "docx") return policy === "store_unprocessed";
-  return false;
+  if (policy === "store_unprocessed") return true;
+  return kind === "pdf" && !!fixture && fixture.kind !== "referral";
 }
+
+// What the pipeline reads: a PDF, a JPEG/PNG photo of a page, a Word document (.docx). The page reader turns a Word
+// document into a PDF of its text (not its layout: LibreOffice would make the image several hundred MB larger). Other
+// Office files (.doc, ODT, Excel) are not read; the doctor uploads a PDF instead. HEIC photos are not read either
+// (PyMuPDF and Pillow cannot decode them without another library); phones send JPEG from a browser's file picker.
+export const readableKind = (kind: FileKind | null) => kind === "pdf" || kind === "image" || kind === "docx";
+
+// Why an upload's content is not read (documents.unread_reason, migration 0024). With content kept: "format" (the
+// pipeline does not read this type) or "too_large" (over UPLOAD_MAX_BYTES, streamed to R2 without being read). With
+// only the name and size kept: "not_kept" (the org keeps fixtures only), "empty" (nothing to keep), or "too_large" (an
+// oversized NIS attachment, never fetched). The page words each reason; a document with one never counts as read.
+export type UnreadReason = "format" | "too_large" | "empty" | "not_kept";
+export function unreadReasonOf(x: { declared: number; keeps: boolean; content: boolean; kind: FileKind | null }): UnreadReason | null {
+  if (x.declared === 0) return "empty";
+  if (!x.keeps) return "not_kept";
+  if (!x.content || x.kind === null) return "too_large";
+  return readableKind(x.kind) ? null : "format";
+}
+
+// Above this the Cloudflare edge refuses the request before the Worker sees it (the request body limit of the Free and
+// Pro plans); the route refuses it too, so a local run behaves as the deployed one.
+export const UPLOAD_HARD_MAX_BYTES = 100 * 1000 * 1000;
 
 export type FileKind = "pdf" | "image" | "docx" | "zip" | "other";
 
@@ -66,6 +87,30 @@ export const mediaTypeOf = (header: string | undefined) => {
   const t = String(header ?? "").split(";")[0]!.trim().toLowerCase();
   return /^[a-z0-9.+-]{1,60}\/[a-z0-9.+-]{1,80}$/.test(t) ? t : "application/octet-stream";
 };
+
+// Types the bytes decide (sniffed), and types a browser would run as a page or script. A declared type of the first
+// kind that sniffing did not confirm is not trusted (a .doc renamed .pdf is not a PDF); the second kind is never stored,
+// so a download of the original can never act as a page of the app.
+const SNIFFED_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", DOCX_TYPE]);
+const ACTIVE_TYPE = /html|xml|svg|javascript|ecmascript|^text\/css$/;
+
+// The type and extension a kept file is stored under: from its bytes where they say (PDF, JPEG, PNG, Word), else the
+// declared type when plausible and the file name's extension when it is a plain one, else the generic ones.
+export function storedTypeOf(kind: FileKind | null, head: Uint8Array | null, name: string, declared: string | null): { mediaType: string; ext: string } {
+  if (kind === "pdf") return { mediaType: "application/pdf", ext: ".pdf" };
+  if (kind === "image" && head) return imageType(head)!;
+  if (kind === "docx") return { mediaType: DOCX_TYPE, ext: ".docx" };
+  const t = mediaTypeOf(declared ?? undefined);
+  const mediaType = SNIFFED_TYPES.has(t) || ACTIVE_TYPE.test(t) ? "application/octet-stream" : t;
+  return { mediaType, ext: extOf(name) ?? ".bin" };
+}
+
+// A file name's extension, lower case, when it is 1 to 8 letters or digits; anything else (none, spaces, a path
+// character) gives null.
+export function extOf(name: string): string | null {
+  const m = /\.([A-Za-z0-9]{1,8})$/.exec(name);
+  return m ? `.${m[1]!.toLowerCase()}` : null;
+}
 
 // PDF by its bytes, never by the header or the extension. The PDF standard lets the header start within the first
 // 1024 bytes, which some generators use.
@@ -147,7 +192,9 @@ export const STATE_CS: Record<string, string> = {
 
 // What the access log keeps of an upload: size and the start of the hash, never the name or the content.
 export const sizeCs = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} kB` : `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB`);
-export const uploadLine = (size: number, sha: string, phone = false, image = false) =>
-  `nahrál(a) dokument k případu${phone ? " z telefonu" : ""} (${image ? "obrázek" : "PDF"}, ${sizeCs(size)}, otisk ${sha.slice(0, 12)})`;
+// The kind a stored file is logged as: what the pipeline reads by name, anything else as a file it does not read.
+const KIND_CS: Record<string, string> = { pdf: "PDF", image: "obrázek", docx: "Word" };
+export const uploadLine = (size: number, sha: string, phone = false, kind: FileKind | null = "pdf", unread: UnreadReason | null = null) =>
+  `nahrál(a) dokument k případu${phone ? " z telefonu" : ""} (${unread === "too_large" ? "soubor nad limit čtení" : unread ? "soubor jiného formátu, nečte se" : KIND_CS[kind ?? ""] ?? "PDF"}, ${sizeCs(size)}, otisk ${sha.slice(0, 12)})`;
 export const listedLine = (size: number, phone = false) =>
   `nahrál(a) soubor k případu${phone ? " z telefonu" : ""} (uložen jen název a velikost, ${sizeCs(size)})`;

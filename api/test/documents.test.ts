@@ -1,6 +1,8 @@
-// Route tests of uploads (step 6, slice a-1) on local D1 and R2: the fixture registry by hash, that every other file is
-// accepted but only listed (no content, hash or identity kept), repeats, the wrong-patient check, removal, the document
-// list, the reset, and that no access-log line carries a file name or patient text.
+// Route tests of uploads (step 6, slice a-1) on local D1 and R2: the fixture registry by hash, that in an org keeping
+// fixtures only every other file is accepted but only listed (no content, hash or identity kept), that an org keeping
+// content stores every file (one the pipeline does not read as "stored, not read", one over UPLOAD_MAX_BYTES streamed
+// to R2), the original's download, repeats, the wrong-patient check, removal, the document list, the reset, and that
+// no access-log line carries a file name or patient text.
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { call, testEnv } from "./helpers";
@@ -8,7 +10,7 @@ import { fileKind, imageType, isDocx, uploadPolicy } from "../src/domain/documen
 import { FAKE_NAME, loadFixture } from "./data";
 import { sweep } from "../src/scheduled";
 import { cacheKey, cacheScope } from "../src/services/model-cache";
-import { deleteDocumentObjects } from "../src/routes/documents";
+import { attachmentOf, deleteDocumentObjects } from "../src/routes/documents";
 
 type Body = { data?: Record<string, any>; data_epoch?: number; state?: Record<string, any>; error?: { code: string; message_cs: string } };
 
@@ -109,7 +111,7 @@ describe("any other file is listed, never stored", () => {
   it("accepts an unregistered PDF in the shared demo and keeps only its name, size, uploader and time", async () => {
     const r = await upload("NO-A", UNKNOWN, "cizi zprava.pdf");
     expect(r.status).toBe(201);
-    expect(r.body.data!.document).toMatchObject({ name: "cizi zprava.pdf", size: UNKNOWN.length, fixture: false, content_stored: false, identity: null, sha256: null, uploaded_by: "MUDr. Svobodová" });
+    expect(r.body.data!.document).toMatchObject({ name: "cizi zprava.pdf", size: UNKNOWN.length, fixture: false, content_stored: false, unread_reason: "not_kept", identity: null, sha256: null, uploaded_by: "MUDr. Svobodová" });
     expect(await listed(r.body.data!.document.id)).toMatchObject({ ...LISTED, size_bytes: UNKNOWN.length, media_type: "application/pdf" });
     expect(await uploadsInR2()).toEqual([]);
     expect((await log()).filter((l) => l.action === "document.upload").map((l) => l.what_cs)).toEqual(["nahrál(a) soubor k případu (uložen jen název a velikost, 1 kB)"]);
@@ -126,6 +128,8 @@ describe("any other file is listed, never stored", () => {
     }
     // An oversized fixture is not read, so it is not recognised either.
     expect(big.body.data!.document).toMatchObject({ fixture: false, size: MINE.length });
+    // Each says why only its name and size were kept.
+    expect([word, zip, empty, big].map((r) => r.body.data!.document.unread_reason)).toEqual(["not_kept", "not_kept", "empty", "not_kept"]);
     expect((await listed(word.body.data!.document.id))!.media_type).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     expect(await uploadsInR2()).toEqual([]);
   });
@@ -185,16 +189,16 @@ describe("any other file is listed, never stored", () => {
 });
 
 describe("other policies", () => {
-  it("store_unprocessed keeps an unknown PDF as nezpracováno, with no identity result, and still only lists a Word file", async () => {
+  it("store_unprocessed keeps an unknown PDF as nezpracováno, with no identity result, and a file it does not read as stored, not read", async () => {
     const r = await upload("NO-A", UNKNOWN, "x.pdf", "d2p1", {}, testEnv({ UPLOAD_POLICY: "store_unprocessed" }));
     expect(r.status).toBe(201);
-    expect(r.body.data!.document).toMatchObject({ fixture: false, identity: null, state: "stored", content_stored: true });
+    expect(r.body.data!.document).toMatchObject({ fixture: false, identity: null, state: "stored", content_stored: true, unread_reason: null });
     const word = await upload("NO-A", enc.encode("not a pdf"), "y.docx", "d2p1", {}, testEnv({ UPLOAD_POLICY: "store_unprocessed" }));
-    expect(word.body.data!.document.content_stored).toBe(false);
-    expect((await q<{ sha256: string }>("SELECT sha256 FROM documents WHERE origin = 'upload'"))[0]!.sha256).toBe(await hex(UNKNOWN));
+    expect(word.body.data!.document).toMatchObject({ content_stored: true, unread_reason: "format", state: "stored", state_cs: "nezpracováno" });
+    expect((await q<{ sha256: string }>("SELECT sha256 FROM documents WHERE origin = 'upload' AND file_name = 'x.pdf'"))[0]!.sha256).toBe(await hex(UNKNOWN));
   });
 
-  it("UPLOAD_STORE_ORGS keeps content for a listed org only (never demo org A), a photo under its own type, an office file listed only", async () => {
+  it("UPLOAD_STORE_ORGS keeps content for a listed org only (never demo org A), a photo under its own type, any other file as stored, not read", async () => {
     const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
     const on = testEnv({ UPLOAD_STORE_ORGS: "demo-b" });
     // Demo org A keeps nothing unless the list names it; named, it stores like any org.
@@ -214,8 +218,12 @@ describe("other policies", () => {
     // The same photo again is the document already there.
     const again = await upload("B-NO-A", JPEG, "other-name.jpg", "b-doc", {}, on);
     expect([again.status, again.body.data!.document.id]).toEqual([200, photo.body.data!.document.id]);
+    // A zip that is not a Word document: stored under the name's extension and the generic type (the declared PDF type
+    // is not what its bytes are), and not read.
     const word = await upload("B-NO-A", enc.encode("PK\u0003\u0004 docx"), "z.docx", "b-doc", {}, on);
-    expect(word.body.data!.document.content_stored).toBe(false);
+    expect(word.body.data!.document).toMatchObject({ content_stored: true, unread_reason: "format" });
+    const zrow = (await q<{ media_type: string; original_r2_key: string }>("SELECT media_type, original_r2_key FROM documents WHERE id = ?1", word.body.data!.document.id))[0]!;
+    expect([zrow.media_type, zrow.original_r2_key.endsWith(".docx")]).toEqual(["application/octet-stream", true]);
     // A real Word document (a zip with word/document.xml) is kept under its own type, for the page reader to turn into a PDF.
     const docx = enc.encode("PK\u0003\u0004\u0014\u0000[Content_Types].xml word/document.xml PK\u0001\u0002word/document.xml");
     const w2 = await upload("B-NO-A", docx, "zprava.docx", "b-doc", {}, on);
@@ -242,6 +250,99 @@ describe("other policies", () => {
     expect(isDocx(enc.encode("PK\u0003\u0004xl/workbook.xml"))).toBe(false);
     expect(isDocx(enc.encode("%PDF-1.7 word/document.xml"))).toBe(false);
     expect(uploadPolicy("fixtures_only", "demo-b", " demo-b ")).toBe("store_unprocessed");
+  });
+});
+
+describe("an org that keeps content stores every file, and says which it does not read", () => {
+  const on = () => testEnv({ UPLOAD_STORE_ORGS: "demo-a" });
+  const original = (id: string, user = "d2p1") => call(`/api/documents/${id}/original`, { headers: { "x-demo-user": user } });
+
+  it("stores an old Word .doc as stored, not read: under its own extension, with its hash, never started, downloadable", async () => {
+    const DOC = Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 1, 2, 3]);
+    const r = await upload("NO-A", DOC, "propousteci zprava.DOC", "d2p1", { "content-type": "application/msword" }, on());
+    expect(r.status).toBe(201);
+    const d = r.body.data!.document;
+    expect(d).toMatchObject({ content_stored: true, unread_reason: "format", state: "stored", sha256: await hex(DOC), fixture: false, identity: null });
+    const row = (await q<{ media_type: string; original_r2_key: string; unread_reason: string }>("SELECT media_type, original_r2_key, unread_reason FROM documents WHERE id = ?1", d.id))[0]!;
+    expect(row).toMatchObject({ media_type: "application/msword", original_r2_key: `org/demo-a/uploads/NO-A/${d.id}.doc`, unread_reason: "format" });
+    expect(new Uint8Array(await (await env.DOCS.get(row.original_r2_key))!.arrayBuffer())).toEqual(DOC);
+    expect((await log()).filter((l) => l.action === "document.upload").map((l) => l.what_cs)).toEqual([`nahrál(a) dokument k případu (soubor jiného formátu, nečte se, 1 kB, otisk ${d.sha256.slice(0, 12)})`]);
+    // Never read: no run, also where the pipeline runs for the org, and "Přečíst bez AI" is refused.
+    expect(await q("SELECT id FROM pipeline_runs WHERE document_id = ?1", d.id)).toEqual([]);
+    const proc = await call(`/api/documents/${d.id}/process`, { method: "POST", headers: { "content-type": "application/json", "x-demo-user": "d2p1", "x-data-epoch": "1" }, body: "{}" }, testEnv({ UPLOAD_STORE_ORGS: "demo-a", PIPELINE_ORGS: "demo-a", PAGE_READER_URL: "http://reader.test" }));
+    expect([proc.status, ((await proc.json()) as Body).error!.code]).toEqual([409, "document_not_readable"]);
+    // The case is not fully covered while a document of it is unread.
+    const list = await call("/api/cases/NO-A/documents", { headers: { "x-demo-user": "d2p1" } });
+    expect(((await list.json()) as { processing_level: string }).processing_level).not.toBe("full");
+    // The original is a download, never a page: attachment, its type, a sandbox policy, nosniff; one access-log line.
+    const o = await original(d.id);
+    expect(o.status).toBe(200);
+    expect(new Uint8Array(await o.arrayBuffer())).toEqual(DOC);
+    expect(o.headers.get("content-disposition")).toBe(`attachment; filename="propousteci zprava.DOC"; filename*=UTF-8''propousteci%20zprava.DOC`);
+    expect([o.headers.get("content-type"), o.headers.get("content-security-policy"), o.headers.get("x-content-type-options")]).toEqual(["application/msword", "sandbox", "nosniff"]);
+    const dl = (await log()).filter((l) => l.action === "document.original");
+    expect(dl.map((l) => l.what_cs)).toEqual(["stáhl(a) původní soubor dokumentu (1 kB)"]);
+    expect(dl[0]!.what_cs).not.toMatch(/propousteci/);
+    // The same bytes again are the document already there.
+    const again = await upload("NO-A", DOC, "kopie.doc", "d2p1", {}, on());
+    expect([again.status, again.body.data!.document.id]).toEqual([200, d.id]);
+  });
+
+  it("names a download safely: an ASCII fallback and RFC 8187 encoding of quotes, brackets and diacritics", () => {
+    expect(attachmentOf('zpráva "a" (2).pdf')).toBe(`attachment; filename="zpr_va _a_ (2).pdf"; filename*=UTF-8''zpr%C3%A1va%20%22a%22%20%282%29.pdf`);
+    expect(attachmentOf("it's!*.doc")).toBe(`attachment; filename="it's!*.doc"; filename*=UTF-8''it%27s%21%2A.doc`);
+  });
+
+  it("never stores a type a browser would run, and refuses the original to a doctor outside the team and for a listed file", async () => {
+    const html = await upload("NO-A", enc.encode("<html><script>alert(1)</script></html>"), "x.html", "d2p1", { "content-type": "text/html" }, on());
+    expect(html.body.data!.document).toMatchObject({ content_stored: true, unread_reason: "format" });
+    const o = await original(html.body.data!.document.id);
+    expect([o.headers.get("content-type"), o.headers.get("content-disposition")?.startsWith("attachment;")]).toEqual(["application/octet-stream", true]);
+    expect((await original(html.body.data!.document.id, "d1p1")).status).toBe(403);
+    // Odd names give the generic extension.
+    const odd = await upload("NO-A", enc.encode("bytes"), "bez pripony", "d2p1", { "content-type": "nonsense" }, on());
+    expect((await q<{ original_r2_key: string; media_type: string }>("SELECT original_r2_key, media_type FROM documents WHERE id = ?1", odd.body.data!.document.id))[0]).toMatchObject({ media_type: "application/octet-stream" });
+    expect((await q<{ k: string }>("SELECT original_r2_key AS k FROM documents WHERE id = ?1", odd.body.data!.document.id))[0]!.k).toMatch(/\.bin$/);
+    // Only listed (the org keeps fixtures only): nothing to download.
+    const listed = await upload("NO-A", UNKNOWN, "listed.pdf");
+    const l = await original(listed.body.data!.document.id);
+    expect([l.status, ((await l.json()) as Body).error!.code]).toEqual([404, "no_original"]);
+  });
+
+  it("streams a file over UPLOAD_MAX_BYTES to R2 with its hash, as stored, not read, and a repeat of it leaves no second object", async () => {
+    const e = testEnv({ UPLOAD_STORE_ORGS: "demo-a", UPLOAD_MAX_BYTES: "20" });
+    const r = await upload("NO-A", MINE, "velky.pdf", "d2p1", {}, e);
+    expect(r.status).toBe(201);
+    const d = r.body.data!.document;
+    // Not read, so not recognised as the fixture either; its hash is the bytes' own.
+    expect(d).toMatchObject({ content_stored: true, unread_reason: "too_large", fixture: false, identity: null, size: MINE.length, sha256: await hex(MINE) });
+    const key = (await q<{ k: string; m: string }>("SELECT original_r2_key AS k, media_type AS m FROM documents WHERE id = ?1", d.id))[0]!;
+    // Not sniffed: the declared PDF type is not trusted, the name's extension is kept.
+    expect(key).toEqual({ k: `org/demo-a/uploads/NO-A/${d.id}.pdf`, m: "application/octet-stream" });
+    expect(new Uint8Array(await (await env.DOCS.get(key.k))!.arrayBuffer())).toEqual(MINE);
+    expect((await log()).filter((l) => l.action === "document.upload").map((l) => l.what_cs)).toEqual([`nahrál(a) dokument k případu (soubor nad limit čtení, 1 kB, otisk ${d.sha256.slice(0, 12)})`]);
+    const again = await upload("NO-A", MINE, "znovu.pdf", "d2p1", {}, e);
+    expect([again.status, again.body.data!.document.id]).toEqual([200, d.id]);
+    expect(await uploadsInR2()).toEqual([key.k]);
+  });
+
+  // R2's local simulator logs "Network connection lost" for the refused put; the route handles the refusal itself.
+  it("refuses a body shorter than its declared length and keeps nothing of it", async () => {
+    const r = await upload("NO-A", MINE, "kratky.pdf", "d2p1", { "content-length": String(MINE.length + 10) }, testEnv({ UPLOAD_STORE_ORGS: "demo-a", UPLOAD_MAX_BYTES: "20" }));
+    expect(r.status).toBe(400);
+    expect(await uploadsInR2()).toEqual([]);
+    expect(await count("documents", "origin = 'upload'")).toBe(0);
+  });
+
+  it("refuses a file over the Worker's request limit without reading it", async () => {
+    const r = await upload("NO-A", MINE, "obri.pdf", "d2p1", { "content-length": String(100 * 1000 * 1000 + 1) }, on());
+    expect([r.status, r.body.error!.code]).toEqual([413, "file_too_large"]);
+    expect(await count("documents", "origin = 'upload'")).toBe(0);
+  });
+
+  it("lists an empty file as empty", async () => {
+    const r = await upload("NO-A", new Uint8Array(), "prazdny.pdf", "d2p1", {}, on());
+    expect(r.body.data!.document).toMatchObject({ content_stored: false, unread_reason: "empty", sha256: null });
   });
 });
 

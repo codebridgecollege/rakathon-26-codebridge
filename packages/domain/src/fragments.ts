@@ -36,7 +36,76 @@ export type Fragment = {
   checks: Check[];
   /** Alerts without IDs (prepareRun derives them from rule and subject); facts by draft_id. */
   alerts: Omit<Alert, "id">[];
+  /** The AI fragment only: what each model step did, so a refusal stays on record after the Workflow's output expires. */
+  outcomes?: AiOutcome[];
 };
+
+/**
+ * One step of the AI extraction (ExtractDocumentWorkflow) on one document, codes only, never text: "read" (one page by
+ * the vision model), "extract" (one part by the extraction model) or "withheld" (pages never sent, by identity).
+ * `code` is null when the step got an answer, else the model interface's code (services/model-payload.ts
+ * ModelErrorCode), or the Workflow's own: busy (retries ran out), answer_unusable (a stored answer the fragment step
+ * could not use), identity_conflict and identity_unchecked (withheld pages).
+ */
+export type AiOutcome = { step: "read" | "extract" | "withheld"; part: string | null; pages: number[]; code: string | null };
+
+/**
+ * The group of an AI step's code that the interface explains in one plain sentence (Fluent message
+ * ai-not-read-reason, selector $reason). An unknown code is "other", and the message names the code itself.
+ */
+export function aiReason(code: string | null | undefined): string {
+  switch (code) {
+    case "identifier_remains":
+      return "identifier";
+    case "budget_org":
+    case "budget_case":
+    case "budget_page":
+      return "budget";
+    case "busy":
+    case "network":
+    case "upstream_error":
+      return "unavailable";
+    case "too_large":
+      return "too_large";
+    case "refused":
+      return "refused";
+    case "model_off":
+    case "misconfigured":
+      return "off";
+    case "identity_unchecked":
+      return "identity";
+    case "identity_conflict":
+      return "identity_conflict";
+    default:
+      return "other";
+  }
+}
+
+/**
+ * The alert that the AI did not read (part of) a document, or null when every step got an answer. Pages withheld as
+ * another patient's are left out: the identity alert already says why. Scope "pages": parts or pages the model never
+ * read, so their facts are missing from the run; scope "image": only the vision reading of a page failed, so its
+ * facts come from the local reading, every one marked for checking. One alert per document (its ID follows rule and
+ * subject); the first failing step's code gives the reason. It informs, never blocks (CLAUDE.md).
+ */
+export function aiNotReadAlert(documentId: string, outcomes: readonly AiOutcome[]): Omit<Alert, "id"> | null {
+  const failed = outcomes.filter((o) => o.code && o.code !== "identity_conflict");
+  const unread = failed.filter((o) => o.step !== "read");
+  const shown = unread.length ? unread : failed;
+  if (!shown.length) return null;
+  const pages = [...new Set(shown.flatMap((o) => o.pages))].sort((a, b) => a - b).join(", ");
+  const code = shown[0]!.code!;
+  return {
+    rule: "ai_not_read",
+    subject: documentId,
+    // Not "missing" (the always-on missing-document signal) and not "poor_copy" (a better copy would not help):
+    // an observation that a reading did not happen; run-view puts it on the brief whatever the question.
+    kind: "unclear",
+    facts: [],
+    message: { id: "alert-ai-not-read", args: { document: documentId, pages, scope: unread.length ? "pages" : "image", reason: aiReason(code), code } },
+    note: null,
+  };
+}
 
 // ---------- stream B's fragment ----------
 

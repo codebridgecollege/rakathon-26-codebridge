@@ -4,8 +4,10 @@ import { chooseFiles, syntheticFile } from "../files";
 import { S02_FILES } from "../intake";
 
 // Uploads in "Projednání na MDT" (PRODUCT.md F-34) and "Nahrát z telefonu" (docs/design/PHONE-UPLOAD.md): any file is
-// listed at once as "Nahráno"; the phone page at /u sends files into the case through a one-time link from the QR
-// dialog. Patient NO-S01. Files are generated synthetic bytes, never patient documents.
+// listed at once, and its chip then says what the server kept of it ("Nahráno", or "Uloženo, nepřečteno" for a format
+// the assistant does not read; the browser suite's Workers keep content in every demo org, as wrangler.jsonc says); the
+// phone page at /u sends files into the case through a one-time link from the QR dialog and says the same. Patient
+// NO-S01. Files are generated synthetic bytes, never patient documents.
 
 async function openDocsSegment(app: import("../fixtures").App): Promise<Discussion> {
   await app.open("patient/S01/documents");
@@ -17,13 +19,17 @@ async function openDocsSegment(app: import("../fixtures").App): Promise<Discussi
   return d;
 }
 
-test("files chosen in the discussion card are listed as Nahráno and stay after a reload", async ({ app, page }) => {
+test("files chosen in the discussion card are listed with what the server kept, and stay after a reload", async ({ app, page }) => {
   const d = await openDocsSegment(app);
   const zone = d.card.getByRole("button", { name: /^Přetáhněte soubory sem/ });
   await chooseFiles(page, zone, [syntheticFile("kontrola-mr.pdf"), syntheticFile("poznamka.txt", "text/plain")]);
-  await expect(page.getByText("Nahráno: 2 soubory")).toBeVisible();
+  await expect(page.getByText("Odesílám 2 soubory")).toBeVisible();
   await expect(d.card.getByText("kontrola-mr.pdf")).toBeVisible();
-  await expect(d.card.getByText("Nahráno", { exact: true })).toHaveCount(2);
+  // The PDF is stored; the text file is stored too, but never shown as "Nahráno": the assistant does not read it.
+  await expect(d.card.getByText("Nahráno", { exact: true })).toHaveCount(1);
+  const txt = d.card.getByRole("listitem").filter({ hasText: "poznamka.txt" });
+  await expect(txt.getByText("Uloženo, nepřečteno", { exact: true })).toHaveAttribute("title", "Formát .txt asistent nečte; nahrajte jej jako PDF.");
+  await expect(txt.getByRole("link", { name: "Stáhnout původní soubor" })).toBeVisible();
   // With the document pipeline off there is no "read without AI" action and no failure chip.
   await expect(app.main.getByRole("button", { name: "Přečíst bez AI" })).toHaveCount(0);
   await expect(app.main.getByText(/nezpracováno|zpracování selhalo|nepodařilo/)).toHaveCount(0);
@@ -84,8 +90,9 @@ test("phone upload: the QR dialog's link opens /u on a phone, a sent file arrive
     // The page moves the token out of the address bar.
     await expect(phone).not.toHaveURL(new RegExp(token));
     await phone.getByLabel("Vyfotit nebo vybrat soubory").setInputFiles([syntheticFile("foto-zpravy.jpg", "image/jpeg")]);
-    await expect(phone.getByRole("list", { name: "Odeslané soubory" }).getByText("✓ Odesláno")).toBeVisible();
-    await expect(phone.getByRole("status").filter({ hasText: /^Odesláno: 1 soubor/ })).toBeVisible();
+    // Its bytes are not a JPEG: stored, and the phone says the assistant does not read it.
+    await expect(phone.getByRole("list", { name: "Odeslané soubory" }).getByText("Uloženo, nepřečteno")).toBeVisible();
+    await expect(phone.getByRole("status").filter({ hasText: /^Hotovo\. Můžete přidat další\.$/ })).toBeVisible();
 
     await expect(dlg.getByText("Přijato z telefonu (1)")).toBeVisible();
     await expect(dlg.getByText("foto-zpravy.jpg")).toBeVisible();

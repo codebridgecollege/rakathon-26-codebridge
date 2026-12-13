@@ -281,15 +281,10 @@ patient-state-tt = Temp
 patient-state-ps = PS (ECOG)
 patient-state-exam-undated = date not stated
 
-## "+ Upload document" (a demonstration dialog: it stores nothing)
+## "+ Upload document" (the case's upload list in a dialog)
 
 patient-upload-title = Upload document
 patient-upload-heading = Upload document · { $id }
-patient-upload-drop = Drag a PDF, DOCX or a photo of the report here
-patient-upload-pick = Choose files
-patient-upload-done-label = Uploaded:
-patient-upload-done = readability check done, the document will be added to the list. The demo stores nothing.
-patient-upload-note = After upload a readability check runs; if the quality is poor, the app asks for a better copy.
 
 ## Break-the-glass (a doctor outside the case's team, with a stated reason)
 
@@ -408,6 +403,18 @@ patient-docs-pipe-diff-same = {" "}matching,{" "}
 patient-docs-pipe-diff-verify = {" "}to verify
 patient-docs-pipe-diff-silent = { $n } differing without a mark
 patient-docs-pipe-diff-missing = { $n } not found
+
+## The AI part of a document. See the Czech file.
+patient-docs-ai-queued = The AI will read the document when its turn comes…
+patient-docs-ai-running = The AI is reading the document…
+patient-docs-ai-done = { $n ->
+    [one] AI: { $n } item
+   *[other] AI: { $n } items
+}
+patient-docs-ai-off = The AI is not switched on on the server.
+patient-docs-ai-failed = The AI did not read the document. { ai-not-read-reason }
+patient-docs-ai-partial = The AI did not read pages { $pages }. { ai-not-read-reason }
+patient-docs-ai-image = The AI did not read the image of pages { $pages }; their items come from the text reading. { ai-not-read-reason }
 
 ## Labs
 
