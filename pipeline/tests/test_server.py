@@ -266,6 +266,31 @@ def test_redact_mid_line_birth_date():
     assert [h["reason"] for h in hits] == ["jméno pacienta", "datum narození"]
 
 
+def _redacted_words(tokens: list[str]) -> list[str]:
+    words = [{"t": t, "b": [i * 60, 100, 50, 15]} for i, t in enumerate(tokens)]
+    hits = redact.find(redact.lines_from_words(words), set())
+    return [tokens[h["box"][0] // 60] for h in hits]
+
+
+def test_redact_doctor_with_several_titles_or_the_name_first():
+    # The name after the titles, never a title or a degree: "Doc. MUDr. Ph.D." once lost "MUDr." and "Ph.D." and kept the
+    # name written before them (case NO-112, 2026-12-13).
+    assert _redacted_words(["prim.", "MUDr.", "Jan", "Hora"]) == ["Jan", "Hora"]
+    assert sorted(_redacted_words(["14:02", "Hora", "Jan", "Doc.", "MUDr.", "Ph.D."])) == ["Hora", "Jan"]
+    assert sorted(_redacted_words(["13:53", "Primář", "Hora", "Eva", "MUDr."])) == ["Eva", "Hora"]
+    assert _redacted_words(["Kontrola", "MUDr.", "Hora"]) == ["Hora"]
+    assert _redacted_words(["Vyšetřil", "MUDr."]) == []
+    assert _redacted_words(["Odeslán:", "MUDr."]) == []
+    assert sorted(_redacted_words(["Hora,", "Jan,", "prim.", "MUDr.Ph.D."])) == ["Hora,", "Jan,"]
+    assert _redacted_words(["prim.MUDr.", "Jan", "Hora"]) == ["Jan", "Hora"]
+    assert sorted(_redacted_words(["Hora", "J.", "MUDr.", "Ph.", "D."])) == ["Hora", "J."]
+    # Headings and abbreviations before a title stay readable, as in the text pseudonymization.
+    assert _redacted_words(["Indikace", "RT", "MUDr."]) == []
+    assert _redacted_words(["ZÁVĚR", "CA", "PRSU", "MUDR."]) == []
+    assert _redacted_words(["Vyšetřující", "Lékař", "MUDr."]) == []
+    assert _redacted_words(["přim.", "konfigurace"]) == []
+
+
 def test_redact_ink_marks(base):
     img = Image.new("L", (600, 800), 255)
     draw = ImageDraw.Draw(img)
