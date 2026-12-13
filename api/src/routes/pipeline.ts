@@ -12,6 +12,9 @@ import { POOL_SIZE, pageReader, pipelineOn } from "../services/page-reader";
 import { openCase } from "./access-check";
 import { actorOf, answer, caseFor, label, orgQuery, tx } from "./write-context";
 import { pipelineOff as off, startRun } from "./pipeline-start";
+import { modelOn } from "../workflows/extract-document";
+import { aiReason, type Fragment } from "@codebridge/domain/fragments";
+import type { AiStatus } from "@codebridge/domain/wire";
 // How long the warm route waits for one page reader instance; under the page's 20 s request timeout.
 const WARM_WAIT_MS = 12_000;
 const STAGE_CS: Record<string, string> = { inspect: "kontrola souboru", pages: "čtení stránek", analyze: "kontrola čitelnosti", labs: "laboratorní hodnoty", write: "zápis výsledku" };
@@ -22,6 +25,71 @@ type RunRow = {
   readability_reasons_json: string | null; verify_count: number | null; lab_points: number | null; lab_unclear: number | null; diff_same: number | null;
   diff_verify: number | null; diff_silent: number | null; diff_missing: number | null; created_by_name: string; created_at: string; finished_at: string | null;
 };
+
+// How long after its pipeline run ended a document without an AI instance counts as waiting for it: ProcessDocument
+// marks the run done in its "write" step and starts the AI a few steps later.
+const AI_START_GRACE_MS = 120_000;
+
+/**
+ * The AI part of a document's latest pipeline run (wire.ts AiStatus): from fragment-ai.json once written (it keeps the
+ * steps' codes), else from the Workflow instance `ai-<run>`, else from why ProcessDocument would not start one. Codes,
+ * counts and page numbers only.
+ */
+export async function aiStatus(env: Env, org: string, r: { id: string; state: string; output_prefix: string; finished_at: string | null }, docIdentity: string | null): Promise<AiStatus> {
+  const none = { facts: null, unread_pages: [], image_pages: [], codes: [], reason: null, finished_at: null };
+  const failed = (code: string): AiStatus => ({ ...none, state: "failed", codes: [code], reason: aiReason(code) });
+  const obj = r.state === "done" ? await env.DOCS.get(`${r.output_prefix}fragment-ai.json`) : null;
+  if (obj) {
+    const f = await obj.json<Fragment>();
+    const outcomes = f.outcomes ?? [];
+    const codes = [...new Set(outcomes.flatMap((o) => (o.code ? [o.code] : [])))];
+    // Pages never read by the model; a failed vision reading of a page still extracted from its local text is not one.
+    const unread = [...new Set(outcomes.filter((o) => o.code && o.step !== "read").flatMap((o) => o.pages))].sort((a, b) => a - b);
+    const image = [...new Set(outcomes.filter((o) => o.code && o.step === "read").flatMap((o) => o.pages))].sort((a, b) => a - b);
+    const read = outcomes.some((o) => o.step === "extract" && !o.code);
+    // The reason of the alert the fragment carries, so the page and the alert list say the same; another patient's
+    // pages (no alert of the AI's own) only when nothing else failed.
+    const alert = f.alerts.find((a) => a.rule === "ai_not_read");
+    const reason = alert ? String(alert.message.args.reason ?? "other") : codes.length ? aiReason(codes[0]) : null;
+    return {
+      // A fragment from before outcomes were recorded counts as done: it was written, its codes are gone.
+      state: read || !f.outcomes ? "done" : "failed",
+      facts: f.facts.filter((x) => !x.quarantined).length,
+      unread_pages: unread,
+      image_pages: image,
+      codes,
+      reason,
+      finished_at: obj.uploaded.toISOString(),
+    };
+  }
+  const wf = (env as unknown as { EXTRACT_DOCUMENT?: Workflow }).EXTRACT_DOCUMENT;
+  let status: InstanceStatus | null = null;
+  try {
+    status = wf ? await (await wf.get(`ai-${r.id}`)).status() : null;
+  } catch {
+    // No such instance: never started (yet), or the engine no longer keeps it.
+    status = null;
+  }
+  if (status) {
+    if (status.status === "running" || status.status === "waitingForPause") return { ...none, state: "running" };
+    // Complete means the fragment is written; not found above, it was written just after it was looked for.
+    if (status.status === "complete") return { ...none, state: "running" };
+    if (status.status === "errored" || status.status === "terminated") {
+      // The engine reports "NonRetryableError: <code>"; only a fixed code is kept, never other text.
+      const m = /(?:^|: )([a-z_]{1,40})$/.exec(status.error?.message ?? "");
+      return failed(m?.[1] ?? "workflow_failed");
+    }
+    return { ...none, state: "queued" };
+  }
+  if (!modelOn(env, org)) return { ...none, state: "off" };
+  // The AI follows a pipeline run still going.
+  if (r.state !== "done") return { ...none, state: "queued" };
+  // ProcessDocument starts no AI for a document of another patient, nor for one whose pages were never checked.
+  if (docIdentity === "conflicts") return failed("identity_conflict");
+  if (!(await env.DOCS.head(`${r.output_prefix}identity.json`))) return failed("identity_unchecked");
+  if (r.finished_at && Date.now() - Date.parse(r.finished_at) < AI_START_GRACE_MS) return { ...none, state: "queued" };
+  return failed("not_started");
+}
 
 export const pipeline = new Hono<AppEnv>()
   .post("/documents/:id/process", async (c) => {
@@ -66,6 +134,8 @@ export const pipeline = new Hono<AppEnv>()
       },
       labs: await get("labs.json"),
       diff_points: ((await get("diff.json")) as { points?: unknown } | null)?.points ?? null,
+      // A failed pipeline run starts no AI: nothing to say about it beyond the run's own failure.
+      ai: r.state === "error" ? null : await aiStatus(c.env, c.var.viewer.org, r, d.identity),
     });
   })
   // Before a demo: the first call after a deploy waits for the container image (minutes); this brings up every

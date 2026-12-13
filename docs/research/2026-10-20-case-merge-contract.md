@@ -26,7 +26,8 @@ facts drafted (no `key` or `id`) and alerts without IDs: the `DraftRun` parts th
 | Source IDs | `sourceIdFor` (hash of document, part, page, quote) | the same, so one passage has one ID across producers and reruns |
 | Facts | `lab_result` from lab sheets | every other kind (`api/src/domain/extract/schema.ts`), never lab sheet values |
 | Checks | `lab_result`: found, or `not_run` (the parser reads FNO lab sheets only, so it never claims nothing found) | each kind it looks for: found or nothing_found; `unreadable` holds the pages the model was not allowed to read (content filter, budget) |
-| Alerts | `poor_copy` (subject: document), `identity_conflict` (subject: document, args `{document, page}`) | none; the same-date contradiction is a mark on the facts, not an alert |
+| Alerts | `poor_copy` (subject: document), `identity_conflict` (subject: document, args `{document, page}`) | `ai_not_read` (subject: document, kind `unclear`, args `{document, pages, scope, reason, code}`) when a part or page was not read; the same-date contradiction is a mark on the facts, not an alert |
+| Outcomes | none | `outcomes`: per step (`read`, `extract`, `withheld`) its part, pages and code (null when answered), codes only, so the reason outlives the Workflow's output |
 
 `output_prefix` is `pipeline_runs.output_prefix`, which is `org/<org>/uploads/<case>/<doc>/<pl-run>/`. A withdraw
 therefore deletes both fragments with the rest of the document. The alert subjects equal today's `document_alerts`
