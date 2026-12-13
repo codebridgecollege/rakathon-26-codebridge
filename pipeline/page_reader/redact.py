@@ -62,6 +62,40 @@ TITLE_GLUED = re.compile(r"^(mudr|mgr|bc|ing|doc|prof|phdr)[.,]+\w{2,}")
 # Not "prim.": it folds to the same text as "přim." (přiměřené), which is medical wording; "prim. MUDr. X"
 # is still caught through "MUDr.".
 TITLES = ("mudr", "mgr", "doc", "prof", "phdr")
+# Titles that are also ordinary abbreviations ("BC" for breast cancer, "Ing" in a word) count only with their dot.
+DOTTED_TITLES = ("bc", "ing", "rndr", "judr", "mddr", "mvdr", "dr")
+# Degrees written after a name ("Ph.D.", "CSc."): never a name themselves. "Ph." and "D." are "Ph. D." in two tokens.
+POST_NOMINALS = ("ph.d", "phd", "th.d", "csc", "drsc", "dr.sc", "mba", "mph", "llm")
+SPLIT_DEGREE = ("Ph.", "D.", "Th.")
+# Words that stand before a doctor's titles without being a name ("Vyšetřil MUDr.", "Primář MUDr."), folded. Kept in
+# step with NOT_NAMES in api/src/domain/pseudonymize.ts.
+NOT_NAMES = frozenset((
+    "vysetril", "vysetrila", "odeslal", "odeslala", "odeslan", "odeslana", "doporucil", "doporucila", "kontrola",
+    "konzultace", "konzultoval", "konzultovala", "lekar", "lekarka", "osetrujici", "podepsal", "podepsala", "zapsal",
+    "zapsala", "schvalil", "schvalila", "provedl", "provedla", "indikoval", "indikovala", "popsal", "popsala", "primar",
+    "primarka", "prednosta", "prednostka", "vypracoval", "vypracovala", "diktoval", "diktovala", "operater",
+    "operaterka", "anesteziolog", "radiolog", "podpis", "zaver", "datum", "souhrn", "nalez", "hodnoceni", "indikace",
+    "vysetreni", "ambulance", "oddeleni", "klinika",
+))
+
+
+def _is_title(w: dict) -> bool:
+    """A title token: "MUDr.", "doc.", "Bc." with its dot, "prim." (not "přim.", which folds the same), or titles and
+    degrees glued into one token ("MUDr.Ph.D.", "prim.MUDr.")."""
+    t = w["t"].strip(",;")
+    f = fold(t)
+    if f in TITLES or (f in DOTTED_TITLES and t.endswith(".")) or (t.lower() == "prim."):
+        return True
+    pieces = [x for x in re.split(r"[.,]+", t) if x]
+    return len(pieces) > 1 and re.search(r"[.,]", t) is not None and all(
+        fold(x) in TITLES or fold(x) in DOTTED_TITLES or x.lower() == "prim" or fold(x) in ("ph", "d", "th", "csc", "phd")
+        for x in pieces)
+
+
+def _is_degree(w: dict) -> bool:
+    return fold(w["t"]) in POST_NOMINALS or w["t"].strip(",;") in SPLIT_DEGREE
+
+
 LABEL_GLUED = re.compile(r"^(nar|poj|kodpoj|rc)\W*\d")  # "nar.:13.10.1961", "Kódpoj:111": label and value in one token
 MAX_VALUE_TOKENS = 3  # a field value is a few words; beyond that the line has moved on
 MAX_GAP = 200  # px at 150 dpi; a token far to the right belongs to another column
@@ -118,15 +152,17 @@ def find(lines: list[list[dict]], names, staff=frozenset(),
                 reason = "telefon"
             elif EMAIL.search(w["t"]):
                 reason = "e-mail"
-            elif TITLE_GLUED.match(f):
+            elif TITLE_GLUED.match(f) and not _is_title(w):
                 reason = "jméno lékaře"
-            elif i > 0 and fold(line[i - 1]["t"]) in TITLES:
+            elif i > 0 and _is_title(line[i - 1]) and not _is_title(w) and not _is_degree(w):
+                # The first word after the titles; in "Doc. MUDr. Ph.D." neither "MUDr." nor "Ph.D." is a name.
                 reason = "jméno lékaře"
-            elif (i > 1 and fold(line[i - 2]["t"]) in TITLES and near and w["t"][:1].isupper()
-                  and (hits and hits[-1]["reason"] == "jméno lékaře")):
+            elif (i > 1 and _is_title(line[i - 2]) and not _is_title(line[i - 1]) and not _is_degree(w) and near
+                  and w["t"][:1].isupper() and (hits and hits[-1]["reason"] == "jméno lékaře")):
                 # "MUDr. Jana Brabcová": the surname after a first name, as the text pseudonymization takes two words.
                 reason = "jméno lékaře"
-            elif (i > 0 and TITLE_GLUED.match(fold(line[i - 1]["t"])) and near and w["t"][:1].isupper()
+            elif (i > 0 and TITLE_GLUED.match(fold(line[i - 1]["t"])) and not _is_title(line[i - 1]) and near
+                  and w["t"][:1].isupper()
                   and (hits and hits[-1]["reason"] == "jméno lékaře")):
                 # "MUDr.Jana Brabcová", the title glued to the first name.
                 reason = "jméno lékaře"
@@ -141,7 +177,41 @@ def find(lines: list[list[dict]], names, staff=frozenset(),
                 after_label = MAX_VALUE_TOKENS
             if reason:
                 hits.append({"reason": reason, "box": [round(x) for x in w["b"]]})
+        hits.extend(_names_before_titles(line, hits))
     return hits
+
+
+def _names_before_titles(line: list[dict], hits: list[dict]) -> list[dict]:
+    """A name before the titles ("Mazaná Eva MUDr.", "Novák, Jan, doc. MUDr. Ph.D.", "Hora J. MUDr.", as the hospital
+    system signs records): two or three capitalized words or initials right before them on the same line. Two at
+    least, because a lone word there is as often a heading ("Indikace MUDr."); the walk stops at a label word
+    ("Vyšetřil", "Primář") and at a short all-capital abbreviation ("RT", "ORL", "CT"), unless the whole line is in
+    capitals. Words another rule already took keep their reason. The same rule as the text pseudonymization
+    (api/src/domain/pseudonymize.ts)."""
+    taken = {tuple(round(x) for x in h["box"]) for h in hits}
+    caps_line = not any(c.islower() for w in line for c in w["t"])
+    out = []
+    gap = lambda a, b: line[b]["b"][0] - (line[a]["b"][0] + line[a]["b"][2])
+    for k in range(len(line)):
+        if not _is_title(line[k]) or (k > 0 and _is_title(line[k - 1])):
+            continue
+        found = []
+        j = k - 1
+        while j >= 0 and len(found) < 3 and gap(j, j + 1) < MAX_GAP:
+            t = line[j]["t"].strip(",;")
+            bare = t.rstrip(".")
+            initial = len(bare) == 1 and t.endswith(".")
+            if (not bare[:1].isupper() or not bare.replace("-", "").isalpha() or fold(bare) in NOT_NAMES
+                    or (t.endswith(".") and not initial) or (not initial and len(bare) < 2)):
+                break
+            if not initial and bare.isupper() and (len(bare) <= 2 or (len(bare) <= 4 and not caps_line)):
+                break
+            found.append(j)
+            j -= 1
+        if len(found) < 2 or any(tuple(round(x) for x in line[i]["b"]) in taken for i in found):
+            continue
+        out.extend({"reason": "jméno lékaře", "box": [round(x) for x in line[i]["b"]]} for i in sorted(found))
+    return out
 
 
 def _paired(groups: dict, f: str, prev: str, nxt: str) -> bool:

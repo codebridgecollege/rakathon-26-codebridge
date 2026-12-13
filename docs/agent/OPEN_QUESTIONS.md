@@ -66,6 +66,14 @@ point into the team's design discussion; the citation forms are in
   portable storage layer of the backend is insurance or the main path.
   (`docs/research/2026-10-17-backend-migration.md`)
 
+## Ask Juro
+
+- **Is `patient_007.docx` synthetic?** It was uploaded to case NO-112 (demo org A) on 2026-12-13 and comes from
+  outside the repository with no recorded source. Before the fix of 2026-12-13 the page images went to the vision
+  model with the doctors' names visible (the redaction missed names written before the titles). If the file holds
+  real data, handle it as a data incident: remove it from the demo org and report it, as the 2026-12-13 decision in
+  `docs/design/DATA-PROTECTION.md` says.
+
 ## Ask Soňa
 
 Soňa is the oncologist on our team; the product is based on her

@@ -17,8 +17,8 @@
 // - An OCR misread inside a name ("Lipcnská") is not matched.
 // - A name part alone is matched only when capitalized, because many names are ordinary Czech words ("Malá", "Černý",
 //   "Hlava": "malé pánve", "CT hlavy" must stay readable). Two parts of one name together match in any case.
-// - Other people's names without a title (relatives, external doctors) are found only after a title (MUDr., ...)
-//   or a form label (Jméno:, Pacientka:); there is no Czech name recognizer yet.
+// - Other people's names are found only next to a title (after "MUDr. ...", or before the titles when none follows,
+//   "Novák Jan MUDr.") or after a form label (Jméno:, Pacientka:); there is no Czech name recognizer yet.
 // - A phone number without +420 or a label ("tel.") is not matched: it cannot be told from a lab row.
 
 export type CaseIdentity = {
@@ -148,11 +148,30 @@ function looksLikeBirthNumber(digits: string): boolean {
 const anyCase = (w: string) => w.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
 const LONG_TITLES = ["mudr", "mddr", "mvdr", "phdr", "judr", "rndr"].map(anyCase).join("|");
 const SHORT_TITLES = ["doc", "prof", "mgr", "bc", "ing", "dr", "prim"].map(anyCase).join("|");
-const TITLE = `(?:(?:${LONG_TITLES})(?:\\.[ \\t,]*|[ \\t,]+)|(?:${SHORT_TITLES})\\.[ \\t,]*)`;
+const TITLE = `(?:(?:${LONG_TITLES})(?:\\.[ \\t,]*|[ \\t,]+|(?=\\n|$))|(?:${SHORT_TITLES})\\.[ \\t,]*)`;
 // A title (or several), then one or two words on the same line: "MUDr. Jana Hofrová", "MUDr.Hofrová", "prim. MUDr.
 // Novák", "MUDr. NOVÁK", "mudr. novák". The first word after a title is a name in any case; a second word must be in
-// title case, so "MUDr. Novák CT" keeps "CT".
-const TITLED = new RegExp(`(?<![\\p{L}])${TITLE}+(\\p{L}[\\p{L}-]+(?:[ \\t]+\\p{Lu}\\p{Ll}[\\p{L}-]*)?)`, "gu");
+// title case, so "MUDr. Novák CT" keeps "CT". The name may not itself be a title: otherwise, when the name after
+// "prim. MUDr." is already a placeholder, the regex backtracks and takes "MUDr" for the name, and the gate refuses
+// every call whose text has a doctor with two titles.
+// Degrees written after a name ("Ph.D.", "CSc."): never a name themselves.
+const POST_NOMINAL = `(?:${["ph\\. ?d", "phd", "th\\. ?d", "csc", "drsc", "dr\\.sc", "mba", "mph", "llm"].map(anyCase).join("|")})\\.?`;
+const TITLED = new RegExp(`(?<![\\p{L}])${TITLE}+(?!${TITLE}|${POST_NOMINAL}(?![\\p{L}]))(\\p{L}[\\p{L}-]+(?:[ \\t]+\\p{Lu}\\p{Ll}[\\p{L}-]*)?)`, "gu");
+// The titles of one person, for a name written before them ("Mazaná Eva MUDr.", "Novák Jan doc. MUDr. Ph.D.", as the
+// hospital system signs records), and what may follow them on the line: degrees, commas, spaces.
+const TITLES = new RegExp(`(?<![\\p{L}])${TITLE}+`, "gu");
+// The last word before a point on a line: a capitalized word or an initial ("J."), then spaces or commas. Not after a
+// letter or a placeholder, so the gate reads "[LEKAR_1] MUDr." as clean.
+const WORD_BEFORE = /(?<![\p{L}\]])(\p{Lu}[\p{L}-]*\.?)[ \t,]*$/u;
+// Words that stand before a doctor's titles without being a name ("Vyšetřil MUDr.", "Primář MUDr."), folded. Kept in
+// step with NOT_NAMES in pipeline/page_reader/redact.py.
+const NOT_NAMES = new Set([
+  "vysetril", "vysetrila", "odeslal", "odeslala", "odeslan", "odeslana", "doporucil", "doporucila", "kontrola", "konzultace",
+  "konzultoval", "konzultovala", "lekar", "lekarka", "osetrujici", "podepsal", "podepsala", "zapsal", "zapsala", "schvalil",
+  "schvalila", "provedl", "provedla", "indikoval", "indikovala", "popsal", "popsala", "primar", "primarka", "prednosta",
+  "prednostka", "vypracoval", "vypracovala", "diktoval", "diktovala", "operater", "operaterka", "anesteziolog", "radiolog",
+  "podpis", "zaver", "datum", "souhrn", "nalez", "hodnoceni", "indikace", "vysetreni", "ambulance", "oddeleni", "klinika",
+]);
 const BIRTH_NUMBER = /(?<!\d)\d{6}[ \t]?\/[ \t]?\d{3,4}(?!\d)/g;
 const TEN_DIGITS = /(?<![\d/])(\d{6})[ \t]?(\d{4})(?![\d/])/g;
 // "nar. 14.6.1958", "narozena 14/06/58", "dat. nar.: 14. 6. 1958"; on the folded text. Not "*14.6.1958": OCR reads a
@@ -188,6 +207,11 @@ export function detectIdentifiers(text: string, id: CaseIdentity, titled: Titled
   const hits: Hit[] = [];
   const push = (start: number, end: number, kind: IdentifierKind, placeholder = PLACEHOLDER[kind as keyof typeof PLACEHOLDER]) => {
     if (end > start) hits.push({ start, end, kind, placeholder: placeholder! });
+  };
+  // Whether hits found so far cover every word in [start, end).
+  const covered = (start: number, end: number) => {
+    const inside = words.filter((w) => w.start >= start && w.end <= end);
+    return inside.length > 0 && inside.every((w) => hits.some((h) => h.start <= w.start && h.end >= w.end));
   };
   const each = (re: RegExp, on: (m: RegExpExecArray) => void, s = f) => {
     re.lastIndex = 0;
@@ -226,8 +250,10 @@ export function detectIdentifiers(text: string, id: CaseIdentity, titled: Titled
   each(TITLED, (m) => {
     const name = m[1]!;
     const start = m.index + m[0].length - name.length;
-    // A staff or patient name after a title keeps its own placeholder, and takes no number here.
-    if (hits.some((h) => h.start === start)) return;
+    // A staff or patient name after a title keeps its own placeholders, and takes no number here, when its hits cover
+    // every word of the name. One that covers only part of it ("MUDr. Jana Hora", with a colleague Jana Veselá on the
+    // staff) would leave the surname in the text, so the titled name replaces it.
+    if (covered(start, start + name.length)) return;
     const key = fold(name);
     if (!titled.has(key)) titled.set(key, titled.size + 1);
     push(start, start + name.length, "titled_name", `[LEKAR_${titled.get(key)}]`);
@@ -243,6 +269,38 @@ export function detectIdentifiers(text: string, id: CaseIdentity, titled: Titled
       at += w[0].length;
     }
   });
+
+  // A name before the titles ("Mazaná Eva MUDr.", "Novák, Jan, doc. MUDr. Ph.D.", "Hora J. MUDr.", as the hospital
+  // system signs records): two or three capitalized words or initials right before them on the same line. Two at
+  // least, because a lone word there is as often a heading ("Indikace MUDr."); the walk stops at a label word
+  // ("Vyšetřil", "Primář") and at a short all-capital abbreviation ("RT", "ORL", "CT"), unless the whole line is in
+  // capitals. Words the patient, staff or form rules already took keep their placeholders.
+  each(TITLES, (m) => {
+    const from = text.lastIndexOf("\n", m.index - 1) + 1;
+    const nl = text.indexOf("\n", m.index);
+    const capsLine = !/\p{Ll}/u.test(text.slice(from, nl < 0 ? text.length : nl));
+    const parts: { start: number; end: number }[] = [];
+    let cut = m.index;
+    while (parts.length < 3) {
+      const w = WORD_BEFORE.exec(text.slice(from, cut));
+      if (!w) break;
+      const tok = w[1]!;
+      const bare = tok.replace(/\.$/, "");
+      const initial = bare.length === 1 && tok.endsWith(".");
+      if (NOT_NAMES.has(fold(bare)) || (!initial && bare.length < 2) || (tok.endsWith(".") && !initial)) break;
+      if (!initial && /^\p{Lu}+$/u.test(bare) && (bare.length <= 2 || (bare.length <= 4 && !capsLine))) break;
+      const start = from + w.index;
+      parts.unshift({ start, end: start + tok.length });
+      cut = start;
+    }
+    if (parts.length < 2) return;
+    const start = parts[0]!.start;
+    const end = parts[parts.length - 1]!.end;
+    if (parts.some((x) => covered(x.start, x.end))) return;
+    const key = fold(text.slice(start, end));
+    if (!titled.has(key)) titled.set(key, titled.size + 1);
+    push(start, end, "titled_name", `[LEKAR_${titled.get(key)}]`);
+  }, text);
 
   each(BIRTH_NUMBER, (m) => push(m.index, m.index + m[0].length, "birth_number"));
   each(TEN_DIGITS, (m) => {

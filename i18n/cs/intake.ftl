@@ -14,7 +14,7 @@ intake-only-doctor-or-coordinator = Pacienta zakládá lékař nebo koordinátor
 
 ## Step 1: the referral form
 
-intake-form-intro = Pole podle formuláře FNO „Konzultace pacienta“. Povinná pole jsou označena *.
+intake-form-intro = Povinná pole jsou označena *.
 intake-field-first-name = Jméno
 intake-field-last-name = Příjmení
 intake-field-birth-number = Rodné číslo
@@ -27,10 +27,10 @@ intake-field-email = Kontaktní e-mail
 intake-field-phone = Kontaktní telefon
 intake-field-anamnesis = Anamnéza
 intake-field-anamnesis-hint = nepovinné, asistent ji sestaví z dokumentace
-intake-field-question = Otázka na NOCO (otázka pro MDT)
+intake-field-question = Otázka pro MDT
 intake-field-question-hint = nepovinné, lze doplnit později v detailu pacienta
 # The required mark " *" follows in the markup.
-intake-consent = Souhlasím, aby FNO použila uvedené osobní údaje ke zpracování požadavku, dle GDPR.
+intake-consent = Souhlasím se zpracováním uvedených osobních údajů v systému GLIDE za účelem vyřízení požadavku v souladu s GDPR.
 intake-continue = Pokračovat
 intake-error-first-name = Vyplňte jméno.
 intake-error-last-name = Vyplňte příjmení.

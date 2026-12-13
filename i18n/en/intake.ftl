@@ -8,7 +8,6 @@
 # Jméno lékaře (vlastník) -> Doctor's name (owner)
 # Odesílající pracoviště -> Referring department
 # Anamnéza -> History
-# Otázka na NOCO (otázka pro MDT) -> Question for NOCO (question for the MDT); NOCO is FNO's neuro-oncology centre
 # Kontrola čitelnosti -> Readability check
 # Pseudonymizace -> Pseudonymization
 # Extrakce údajů -> Data extraction
@@ -29,7 +28,7 @@ intake-only-doctor-or-coordinator = A patient is added by a doctor or the coordi
 
 ## Step 1: the referral form
 
-intake-form-intro = Fields follow the FNO form “Konzultace pacienta” (patient consultation). Required fields are marked *.
+intake-form-intro = Required fields are marked *.
 intake-field-first-name = First name
 intake-field-last-name = Surname
 intake-field-birth-number = Birth number
@@ -42,10 +41,10 @@ intake-field-email = Contact e-mail
 intake-field-phone = Contact phone
 intake-field-anamnesis = History
 intake-field-anamnesis-hint = optional, the assistant compiles it from the documentation
-intake-field-question = Question for NOCO (question for the MDT)
+intake-field-question = Question for the MDT
 intake-field-question-hint = optional, can be added later in the patient detail
 # The required mark " *" follows in the markup.
-intake-consent = I agree that FNO may use the personal data given here to process the request, under the GDPR.
+intake-consent = I consent to the processing of the personal data provided in GLIDE to handle this request in accordance with the GDPR.
 intake-continue = Continue
 intake-error-first-name = Enter the first name.
 intake-error-last-name = Enter the surname.

@@ -70,6 +70,8 @@ patients-col-id = ID
 patients-col-patient = Pacient
 patients-col-rc = RČ
 patients-col-age = Vek
+patients-icd = MKCH-10
+patients-no-icd = Bez kódu MKCH-10
 patients-col-diagnosis = Diagnóza
 patients-col-owner = Vlastník
 patients-col-dept = Odosielajúce pracovisko
@@ -79,11 +81,14 @@ patients-col-submitted = Podané
 patients-column-resize = Ťahaním zmeníte šírku stĺpca
 # The column filter popover's accessible name: "Filter Stav".
 patients-filter-dialog = Filter { $column }
+patients-sort-asc = Vzostupne
+patients-sort-desc = Zostupne
+patients-filter-search = Hľadať v zozname
 patients-filter-all = (Všetko)
 patients-filter-done = Hotovo
 patients-verify-identity = overiť identitu
 patients-synthetic = syntetický pacient
-patients-synthetic-tooltip = Fiktívny pacient vytvorený tímom CodeBridge (vlastná syntetická dokumentácia), nie z údajov FNO
+patients-synthetic-tooltip = Fiktívny pacient so syntetickou dokumentáciou.
 patients-rc-missing = Rodné číslo neuvedené v dostupnej dokumentácii
 patients-age-computed = vypočítané z dátumu narodenia
 patients-book = Naplánovať
@@ -346,7 +351,7 @@ admin-edit-reverted = vrátené na pôvodné
 admin-edit-orig = Pôvodne:
 admin-edit-new = Novo:
 admin-edits-none = Zatiaľ žiadne úpravy. Záznam vznikne, keď lekár v prípade pacienta opraví údaj ceruzkou ✎.
-admin-footer = Rola správcu tu slúži len na náhľad záznamu; v reálnej aplikácii by správca nemal prístup ku klinickému obsahu prípadov. V reálnej aplikácii by bol na serveri nemocnice, nemenný a s dobou uchovávania podľa predpisov FNO.
+admin-footer = Rola správcu tu slúži len na náhľad záznamu; v reálnej aplikácii by správca nemal prístup ku klinickému obsahu prípadov. V reálnej aplikácii by bol na serveri nemocnice, nemenný a s dobou uchovávania podľa predpisov nemocnice.
 
 ## Team settings (Administrace) and the patient list's MDT name
 
@@ -405,3 +410,10 @@ lists-team-some = { $n ->
     [many] { $n } tímu
    *[other] { $n } tímov
 }
+
+footer-data = Ochrana údajov a GDPR
+footer-help = Technická podpora · Juraj Oravec
+footer-demo = V deme GLIDE MDT používajte iba vymyslené údaje a dokumenty.
+footer-processing = Zadané údaje a nahrané súbory sa môžu ukladať na serveri a spracúvať pomocou AI pri príprave podkladov pre MDT. Nevkladajte osobné údaje ani zdravotnú dokumentáciu skutočných pacientov.
+footer-support = Pri problémoch opíšte, čo sa stalo a v ktorom kroku. Do e-mailu neprikladajte údaje pacientov ani snímky obrazovky s osobnými údajmi.
+footer-close = Zavrieť

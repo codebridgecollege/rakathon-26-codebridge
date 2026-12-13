@@ -399,6 +399,30 @@ and writes `<output_prefix>fragment-ai.json` for the case merge (contract: `docs
   the fragment is still written. A newer pipeline run of the document stops this one (`run_not_current`).
 - **Tests:** `test/extract-document.test.ts`.
 
+## Diagnosing a case in production
+
+When an upload does not show up in a patient's views, find the step that dropped it, reading ids, states and codes only
+(never page text; the demo orgs hold synthetic data, but treat it as patient data). From `api/`, with `npx wrangler`
+logged in to the team account:
+
+1. Documents and runs: `wrangler d1 execute codebridge-mdt --remote --json --command "SELECT id, state, identity,
+   readability, unread_reason FROM documents WHERE org_id='<org>' AND case_id='<case>'"`, then `pipeline_runs`
+   (`state`, `error_code`, `stages_json`: the step results of the run without a model) and `extraction_runs` (the
+   stored case runs, `producer`, `model`).
+2. Model calls: `model_calls` for the case (`purpose`, `state`, `error_code`, `upstream_status`). A refusal before the
+   call (the identifier gate, `too_large`) writes no row here.
+3. The AI step: `wrangler workflows instances describe codebridge-extract-document ai-<pipeline run id>` lists each
+   step's result, e.g. `extract <part>` with `code: identifier_remains`. The engine keeps instances for a few days only.
+   The case merge is `codebridge-process-case`, the run without a model `codebridge-process-document` (instance id =
+   pipeline run id).
+4. The stored run: `wrangler r2 object get "codebridge-mdt/<r2_key from extraction_runs>" --remote -J eu --file <file>`
+   and count `facts` by kind and `checks` by result; every check `not_run` means the AI step read nothing.
+
+Known causes (2026-12-13): the case already has a prepared fixture run (`other_producer`, by design); the identifier
+gate refused a part (`identifier_remains`); the patient screen was not reloaded after the merge. The gate stays
+fail-closed: it refuses the call rather than masking what is left and sending the rest, because masking after the
+fact breaks the mapping that anchors quotes in the original text (Juro, 2026-12-13; revisit if refusals keep showing).
+
 ## Upload from a phone (issue #10)
 
 Design and contract: `docs/design/PHONE-UPLOAD.md`, section "As implemented".
