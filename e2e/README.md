@@ -98,11 +98,13 @@ one is on). The recorder test turns `stt` on by rewriting the health answer in t
 ### In CI
 
 The `e2e` job of `.github/workflows/deploy-worker.yml` runs on pushes to main and backend and on pull requests that
-touch the app, the Worker, the fixtures or `e2e/`: it installs, stages, runs `npm --prefix e2e run test:parallel`
-with four Workers, caches Chromium by `e2e/package-lock.json` and the seeded state by the seed's inputs, and uploads `playwright-report/`, `test-results/`
-(traces of failed tests) and the Workers' logs as the `playwright-report` artifact when it fails. The job has no
-secrets. The deploy job needs it and the unit tests, so main deploys only when both pass. The job takes about 2.5
-minutes with the seeded state cached and 4 to 6 minutes when it seeds.
+touch the app, the Worker, the fixtures or `e2e/`. It runs as two shards on two runners
+(`npm --prefix e2e run test:parallel -- --shard=<n>/2`, four Workers each), caches Chromium by `e2e/package-lock.json`
+and the seeded state by the seed's inputs, and uploads `playwright-report/`, `test-results/` (traces of failed tests)
+and the Workers' logs as the `playwright-report-<n>` artifact when a shard fails. The job has no secrets. The deploy
+job needs it and the unit tests, so main deploys only when both pass. One runner with the whole suite took about 4.5
+minutes with the seeded state cached (2026-12-13); a shard takes about half, plus seeding when the seed's inputs
+changed.
 
 ## How it is built
 
