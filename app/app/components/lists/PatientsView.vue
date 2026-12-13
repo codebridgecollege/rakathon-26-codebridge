@@ -51,12 +51,9 @@ const text = useListText();
 const colOpen = ref<FilterColumn | null>(null);
 
 const titles = computed<Record<FilterColumn, string>>(() => ({
-  id: $t("patients-col-id"),
-  patient: $t("patients-col-patient"),
-  rc: $t("patients-col-rc"),
   age: $t("patients-col-age"),
   team: $t("lists-team-filter"),
-  diagnosis: $t("patients-col-diagnosis"),
+  diagnosis: $t("patients-col-diagnosis") + " (" + $t("patients-icd") + ")",
   submitted: $t("patients-col-submitted"),
   owner: $t("patients-col-owner"),
   dept: $t("patients-col-dept"),
@@ -65,6 +62,7 @@ const titles = computed<Record<FilterColumn, string>>(() => ({
 }));
 
 function valueLabel(key: FilterColumn, code: string): string {
+  if (!code && key === "diagnosis") return $t("patients-no-icd");
   if (key === "team") return teamName(code) || "-";
   if (key === "submitted" && code) return text.date(code);
   if (!code && key !== "slot") return "-";
@@ -87,6 +85,7 @@ const choices = computed(() =>
 
 // Keep the menu reachable even when only one team is selected.
 const showTeam = computed(() => teams.value.length > 0);
+const hasCodes = computed(() => teamRows.value.some(row => !!columnValue("diagnosis", row)));
 const columns = computed(() => FILTER_COLUMNS.filter(k => k !== "team" || showTeam.value));
 const teamName = (id: string | null) => teams.value.find((t) => t.id === id)?.name ?? "";
 // Saved widths are per column, so they no longer fit when the column comes or goes.
@@ -95,10 +94,10 @@ watch(showTeam, () => {
 });
 const teamRows = useTeamRows();
 function sortValue(k: FilterColumn, row: PatientRow) {
+  if (k === "age") return age(row)?.n ?? "";
   const code = columnValue(k, row);
   if (!code) return "";
   if (k === "slot") return code + " " + row.slot!.time;
-  if (k === "rc") return code.replace(/\D/g, "");
   return k === "team" || k === "status" ? valueLabel(k, code) : code;
 }
 const filtered = computed(() => {
@@ -223,7 +222,10 @@ const age = (p: PatientRow) => ageOf(p, DEMO_TODAY);
       <button class="btn primary" @click="emit('openNewPatient')">{{ $t("patients-new") }}</button>
     </div>
     <div class="toolbar">
-      <input id="q" v-model="v.q" class="search" :placeholder="$t('patients-search-placeholder')" :aria-label="$t('patients-search-label')">
+      <div class="search" style="display:flex;align-items:center;gap:8px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+        <input style="flex:1;min-width:0;border:0;background:transparent;color:inherit" id="q" v-model="v.q" :placeholder="$t('patients-search-placeholder')" :aria-label="$t('patients-search-label')">
+      </div>
       <label class="small muted row" style="gap:6px">{{ $t("patients-submitted-from") }} <input id="subfrom" class="input" type="date" :value="v.subFrom" style="width:auto" @change="onDate('from', $event)"></label>
       <label class="small muted row" style="gap:6px">{{ $t("patients-submitted-to") }} <input id="subto" class="input" type="date" :value="v.subTo" style="width:auto" @change="onDate('to', $event)"></label>
       <span class="muted small">{{ $t("patients-count", { shown: filtered.length, total: patients.rows.length }) }}</span>
@@ -235,22 +237,28 @@ const age = (p: PatientRow) => ageOf(p, DEMO_TODAY);
           <colgroup v-if="v.colWidths"><col v-for="(w, i) in v.colWidths" :key="i" :style="{ width: `${w}px` }"></colgroup>
           <thead>
             <tr>
-              <ColumnFilter
-                v-for="k in columns"
-                :sort="v.sortKey === k ? (v.descending ? 'descending' : 'ascending') : 'none'"
-                :align-end="k === 'submitted' || k === 'status'"
-                @sort="sortBy(k, $event)"
-                :key="k"
-                :title="titles[k]"
-                :open="colOpen === k"
-                :selected="v.filters[k] ?? null"
-                :values="choices[k]"
-                :resizable="true"
-                @toggle="toggleCol(k)"
-                @close="colOpen = null"
-                @all="onFilterAll(k, $event)"
-                @value="(code, checked) => onFilterValue(k, code, checked)"
-              />
+              <th v-for="label in ['patients-col-id', 'patients-col-patient', 'patients-col-rc']" :key="label">
+                {{ $t(label) }}<span class="colrs" aria-hidden="true" :title="$t('patients-column-resize')" />
+              </th>
+              <template v-for="k in columns" :key="k">
+                <th v-if="k === 'diagnosis' && !hasCodes && !v.filters.diagnosis">
+                  {{ $t("patients-col-diagnosis") }}<span class="colrs" aria-hidden="true" :title="$t('patients-column-resize')" />
+                </th>
+                <ColumnFilter v-else
+                  :sort="v.sortKey === k ? (v.descending ? 'descending' : 'ascending') : 'none'"
+                  :align-end="k === 'submitted' || k === 'status'"
+                  @sort="sortBy(k, $event)"
+                  :title="titles[k]"
+                  :open="colOpen === k"
+                  :selected="v.filters[k] ?? null"
+                  :values="choices[k]"
+                  :resizable="true"
+                  @toggle="toggleCol(k)"
+                  @close="colOpen = null"
+                  @all="onFilterAll(k, $event)"
+                  @value="(code, checked) => onFilterValue(k, code, checked)"
+                />
+              </template>
             </tr>
           </thead>
           <tbody>

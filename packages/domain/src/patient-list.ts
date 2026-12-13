@@ -8,7 +8,7 @@
 import { DEMO_TODAY } from "./calendar";
 import { surnameFirst } from "./names";
 
-export const FILTER_COLUMNS = ["id", "patient", "rc", "age", "team", "diagnosis", "owner", "dept", "slot", "status", "submitted"] as const;
+export const FILTER_COLUMNS = ["age", "team", "diagnosis", "owner", "dept", "slot", "status", "submitted"] as const;
 export type FilterColumn = (typeof FILTER_COLUMNS)[number];
 // A missing key means "every value"; a list means "only these values" (possibly none).
 export type ColumnFilters = Partial<Record<FilterColumn, string[]>>;
@@ -19,7 +19,6 @@ export type ListRow = {
   id: string;
   name: string;
   nameAsWritten?: string | null;
-  rc?: string | null;
   age?: string | null;
   birth?: string | null;
   teamId?: string | null;
@@ -33,10 +32,18 @@ export type ListRow = {
 };
 
 export function columnValue(key: FilterColumn, p: ListRow): string {
-  if (key === "patient") return surnameFirst(p);
   if (key === "team") return p.teamId ?? "";
-  if (key === "age") return ageOf({ age: p.age ?? null, birth: p.birth ?? null }, DEMO_TODAY)?.n ?? "";
-  if (key === "id" || key === "rc" || key === "diagnosis" || key === "submitted") return p[key] ?? "";
+  if (key === "age") {
+    const age = ageOf({ age: p.age ?? null, birth: p.birth ?? null }, DEMO_TODAY)?.n;
+    if (!age || !/^\d+$/.test(age)) return "";
+    const start = Math.floor(Number(age) / 5) * 5;
+    return `${start}–${start + 4}`;
+  }
+  if (key === "diagnosis") {
+    const code = p.mkn10?.trim().toUpperCase() ?? "";
+    return /^[A-Z]\d{2}(?:\.?[A-Z0-9]{1,4})?$/.test(code) ? code : "";
+  }
+  if (key === "submitted") return p.submitted ?? "";
   if (key === "owner") return p.owner;
   if (key === "dept") return p.dept || "";
   if (key === "slot") return p.slot ? p.slot.day : "";
@@ -48,7 +55,7 @@ export const passesFilters = (f: ColumnFilters, p: ListRow) => FILTER_COLUMNS.ev
 // Search reads the case ID, the name, the diagnosis and the MKN-10 code, ignoring case.
 export function matchesSearch(q: string, p: ListRow): boolean {
   if (!q) return true;
-  return `${p.id} ${p.name} ${p.diagnosis} ${p.mkn10 || ""}`.toLowerCase().includes(q.toLowerCase());
+  return `${p.id} ${p.name} ${surnameFirst(p)} ${p.diagnosis ?? ""} ${p.mkn10 || ""}`.toLowerCase().includes(q.toLowerCase());
 }
 
 export type ListQuery = { q: string; filters: ColumnFilters; from: string; to: string };
