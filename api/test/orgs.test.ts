@@ -154,6 +154,7 @@ const PROBES: Probe[] = [
   { name: "GET /documents/:id/pages/:n/image?redacted=1", method: "GET", path: (i) => `/documents/${i.doc}/pages/1/image?redacted=1`, user: "b-coord" },
   { name: "GET /documents/:id/pipeline", method: "GET", path: (i) => `/documents/${i.doc}/pipeline`, user: "b-doc" },
   { name: "GET /documents/:id/pipeline (upload)", method: "GET", path: (i) => `/documents/${i.upDoc}/pipeline`, user: "b-doc" },
+  { name: "GET /documents/:id/original (upload)", method: "GET", path: (i) => `/documents/${i.upDoc}/original`, user: "b-doc" },
   { name: "POST /documents/:id/process", method: "POST", path: (i) => `/documents/${i.upDoc}/process`, user: "b-doc" },
   { name: "POST /documents/:id/process (seeded)", method: "POST", path: (i) => `/documents/${i.doc}/process`, user: "b-coord" },
   { name: "DELETE /documents/:id (upload)", method: "DELETE", path: (i) => `/documents/${i.upDoc}`, user: "b-doc" },
@@ -386,7 +387,8 @@ describe("every route, acting in org B with org A's IDs", () => {
       const r = await send("GET", p.path(ids), asA[p.user]!, {}, {}, p.env?.() ?? testEnv());
       found.push(`${p.name} ${r.status}${r.status === 404 ? ` ${r.body.error?.code}` : ""}`);
     }
-    expect(found.filter((f) => !/ 200$/.test(f))).toEqual(["GET /cases/:id/intake 409", "GET /cases/:id/nis/record 404 nis_not_linked"]);
+    // Org A's upload is listed only (fixtures_only), so it has no original to download.
+    expect(found.filter((f) => !/ 200$/.test(f))).toEqual(["GET /cases/:id/intake 409", "GET /documents/:id/original (upload) 404 no_original", "GET /cases/:id/nis/record 404 nis_not_linked"]);
   });
 
   it("covers every route the Worker mounts", async () => {

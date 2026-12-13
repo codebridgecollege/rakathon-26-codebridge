@@ -7,6 +7,7 @@ import { assertCan } from "@codebridge/domain/roles";
 import { POOR_COPY_CS, READABILITY_CS } from "../domain/pipeline";
 import { audit } from "../middleware/audit";
 import { documentRow, uploadContext } from "../store/documents";
+import { UP } from "../domain/documents";
 import { assertUnlocked } from "./documents";
 import { POOL_SIZE, pageReader, pipelineOn } from "../services/page-reader";
 import { openCase } from "./access-check";
@@ -36,6 +37,7 @@ export const pipeline = new Hono<AppEnv>()
     assertUnlocked(u);
     if (!pipelineOn(c.env, c.var.viewer.org)) throw off();
     if (!d.original_r2_key || !d.sha256) throw new ApiError(409, "no_file", "Dokument nemá uložený soubor ke zpracování.");
+    if (d.unread_reason) throw UP.notReadable();
     const runId = await startRun(c, { id: docId, case_id: d.case_id, sha256: d.sha256 }, breakGlass, false);
     return answer(c, { run_id: runId, state: "queued" }, {}, 201);
   })
@@ -46,13 +48,16 @@ export const pipeline = new Hono<AppEnv>()
     await openCase(c, d.case_id, "clinical");
     await audit(c, { action: "pipeline.view", case_id: d.case_id, document_id: docId, what_cs: "zobrazil(a) výsledek zpracování dokumentu bez AI" });
     const r = await orgQuery(c, "SELECT * FROM pipeline_runs WHERE org_id = ?org AND document_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1", docId).first<RunRow>();
-    if (!r) return c.json({ document_id: docId, run: null, enabled: pipelineOn(c.env, c.var.viewer.org) });
+    // unread_reason: the pipeline does not read this document (migration 0024), so the page offers no reading of it.
+    const unread_reason = d.unread_reason;
+    if (!r) return c.json({ document_id: docId, run: null, enabled: pipelineOn(c.env, c.var.viewer.org), unread_reason });
     const out = r.state === "done";
     const get = async (name: string) => (out ? ((await (await c.env.DOCS.get(`${r.output_prefix}${name}`))?.json<Record<string, unknown>>()) ?? null) : null);
     const reasons = r.readability_reasons_json ? (JSON.parse(r.readability_reasons_json) as string[]) : [];
     return c.json({
       document_id: docId,
       enabled: pipelineOn(c.env, c.var.viewer.org),
+      unread_reason,
       run: {
         id: r.id, state: r.state, stage: r.stage, stage_cs: r.stage ? STAGE_CS[r.stage] ?? null : null, error_code: r.error_code, by: r.created_by_name, started_at: r.created_at, finished_at: r.finished_at,
         // Always labelled: this is the assistant's reading of the page by Tesseract, compared with the PDF text layer.
