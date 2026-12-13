@@ -372,8 +372,8 @@ patient-docs-filter-done = Done
 
 ## Reading a document without AI (the pipeline panel; the result is the assistant's reading, never the case data)
 
-patient-docs-pipe-run = Read without AI
-patient-docs-pipe-rerun = Read again without AI
+patient-docs-pipe-run = Read the document
+patient-docs-pipe-rerun = Read again
 patient-docs-pipe-busy = Reading…
 patient-docs-pipe-failed = Reading failed ({ $code ->
     [start_failed] did not start

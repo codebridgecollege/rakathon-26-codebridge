@@ -267,7 +267,7 @@ describe("an org that keeps content stores every file, and says which it does no
     expect(row).toMatchObject({ media_type: "application/msword", original_r2_key: `org/demo-a/uploads/NO-A/${d.id}.doc`, unread_reason: "format" });
     expect(new Uint8Array(await (await env.DOCS.get(row.original_r2_key))!.arrayBuffer())).toEqual(DOC);
     expect((await log()).filter((l) => l.action === "document.upload").map((l) => l.what_cs)).toEqual([`nahrál(a) dokument k případu (soubor jiného formátu, nečte se, 1 kB, otisk ${d.sha256.slice(0, 12)})`]);
-    // Never read: no run, also where the pipeline runs for the org, and "Přečíst bez AI" is refused.
+    // Never read: no run, also where the pipeline runs for the org, and "Přečíst dokument" is refused.
     expect(await q("SELECT id FROM pipeline_runs WHERE document_id = ?1", d.id)).toEqual([]);
     const proc = await call(`/api/documents/${d.id}/process`, { method: "POST", headers: { "content-type": "application/json", "x-demo-user": "d2p1", "x-data-epoch": "1" }, body: "{}" }, testEnv({ UPLOAD_STORE_ORGS: "demo-a", PIPELINE_ORGS: "demo-a", PAGE_READER_URL: "http://reader.test" }));
     expect([proc.status, ((await proc.json()) as Body).error!.code]).toEqual([409, "document_not_readable"]);

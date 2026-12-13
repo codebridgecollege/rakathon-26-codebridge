@@ -151,10 +151,10 @@ describe("Dokumenty", () => {
   it("shows the reading panel only with the pipeline on and for uploaded files", async () => {
     const s = setupPatient({ ...uploadedCase(), routes: { "/documents/S99_upload/pipeline": { run: null } } });
     const off = mountInCase(TabDocuments, s);
-    expect(off.text()).not.toContain("Přečíst bez AI");
+    expect(off.text()).not.toContain("Přečíst dokument");
     useSessionStore().me!.features = { pipeline: true, keeps_uploads: false };
     const on = mountInCase(TabDocuments, s);
-    expect(on.findAll("button").filter((b) => b.text() === "Přečíst bez AI")).toHaveLength(1);
+    expect(on.findAll("button").filter((b) => b.text() === "Přečíst dokument")).toHaveLength(1);
     // Uploaded files: the count of PDFs; the pages of all stored files.
     expect(on.get(".head .muted.small").text()).toBe("Zdroj: 2 nahraná PDF, 3 strany");
   });
@@ -164,7 +164,7 @@ describe("Dokumenty", () => {
     const s = setupPatient({ ...uploadedCase(), routes: { "/documents/S99_upload/pipeline": { run } } });
     useSessionStore().me!.features = { pipeline: true, keeps_uploads: false };
     const w = mountInCase(TabDocuments, s);
-    await vi.waitFor(() => expect(w.text()).toContain("Přečíst znovu bez AI"));
+    await vi.waitFor(() => expect(w.text()).toContain("Přečíst znovu"));
     expect(w.get(".note span[title]").text()).toBe("Čtení bez AI: čitelnost špatná, 3 místa k ověření, laboratorní hodnoty 4 (k ověření 1).");
     expect(w.get('[role="alert"]').text()).toBe("Vyžádejte lepší kopii.");
   });
@@ -183,7 +183,7 @@ describe("Dokumenty, reading without AI", () => {
     const s2 = setupPatient({ ...uploadedCase(), routes: { "/documents/S99_upload/pipeline": { run: done } } });
     useSessionStore().me!.features = { pipeline: true, keeps_uploads: false };
     const w2 = mountInCase(TabDocuments, s2);
-    await vi.waitFor(() => expect(w2.text()).toContain("Přečíst znovu bez AI"));
+    await vi.waitFor(() => expect(w2.text()).toContain("Přečíst znovu"));
     expect(w2.get(".note span[title]").text()).toBe("Čtení bez AI: čitelnost -, 1 místo k ověření; proti předem připraveným datům 5 shodných, - k ověření.");
   });
 });
@@ -226,12 +226,12 @@ describe("Dokumenty, the AI part", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(w.get("[data-ai=off]").text()).toBe("AI není na serveru zapnutá.");
-    await w.findAll("button").find((b) => b.text() === "Přečíst znovu bez AI")!.trigger("click");
+    await w.findAll("button").find((b) => b.text() === "Přečíst znovu")!.trigger("click");
     await vi.advanceTimersByTimeAsync(2000);
     expect(w.text()).toContain("Čte se (OCR)…");
     expect(w.findAll("button").find((b) => b.text() === "Čtu…")!.attributes("disabled")).toBeDefined();
     await vi.advanceTimersByTimeAsync(2000);
-    expect(w.findAll("button").some((b) => b.text() === "Přečíst znovu bez AI")).toBe(true);
+    expect(w.findAll("button").some((b) => b.text() === "Přečíst znovu")).toBe(true);
     expect(polls).toBe(2);
   });
 

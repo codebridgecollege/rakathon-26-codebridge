@@ -380,8 +380,8 @@ patient-docs-filter-done = Hotovo
 
 ## Reading a document without AI (the pipeline panel; the result is the assistant's reading, never the case data)
 
-patient-docs-pipe-run = Prečítať bez AI
-patient-docs-pipe-rerun = Prečítať znova bez AI
+patient-docs-pipe-run = Prečítať dokument
+patient-docs-pipe-rerun = Prečítať znova
 patient-docs-pipe-busy = Čítam…
 patient-docs-pipe-failed = Čítanie zlyhalo ({ $code ->
     [start_failed] nespustilo sa

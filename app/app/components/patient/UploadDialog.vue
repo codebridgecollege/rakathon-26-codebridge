@@ -9,7 +9,10 @@ import { usePatientsStore } from "../../stores/patients";
 import { useWorkflowStore } from "../../stores/workflow";
 import { useSessionStore } from "../../stores/session";
 import { useOverlayStore } from "../../stores/overlay";
+import { useUploadsStore } from "../../stores/uploads";
+import { useCasesStore } from "../../stores/cases";
 import CaseUploads from "../uploads/CaseUploads.vue";
+import DocPipeline from "./DocPipeline.vue";
 
 const props = defineProps<{ o: { kind: "upload"; file: string } }>();
 const { $t } = useFluent();
@@ -21,12 +24,24 @@ const canUpload = computed(() => {
   const proto = (p.value ? useWorkflowStore().cases[p.value.id]?.protocol : undefined) as { state?: string } | undefined;
   return (role === "doctor" || role === "coordinator") && p.value?.status !== "closed" && proto?.state !== "approved";
 });
+// Each stored file shows its reading and the AI's result here too, with "Přečíst znovu", as in "Projednání na MDT":
+// otherwise the list says "zpracováno" for a document the AI did not read, with no way to see why or to read it again.
+const pipelineOn = computed(() => session.me?.features?.pipeline === true);
+function onSettled(since: string | null) {
+  if (!p.value) return;
+  void useUploadsStore().load({ file: p.value.file, id: p.value.id }, true);
+  void useCasesStore().refreshCase(p.value, since);
+}
 </script>
 
 <template>
   <div class="scrim" @click="overlay.close()" />
   <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('patient-upload-title')">
     <div class="row spread"><h2>{{ $t("patient-upload-heading", { id: p?.id ?? "" }) }}</h2><button class="btn small" @click="overlay.close()">{{ $t("patient-close") }}</button></div>
-    <CaseUploads v-if="p" :case-ref="{ file: p.file, id: p.id }" :locked="!canUpload" phone-target="documents" />
+    <CaseUploads v-if="p" :case-ref="{ file: p.file, id: p.id }" :locked="!canUpload" phone-target="documents">
+      <template #pipeline="{ doc }">
+        <div v-if="pipelineOn && doc?.content_stored && !doc.unread_reason && canUpload && doc.state !== 'prepared'" style="flex-basis:100%"><DocPipeline :file="`${doc.id}.pdf`" @settled="onSettled" /></div>
+      </template>
+    </CaseUploads>
   </div>
 </template>
