@@ -480,7 +480,8 @@ to it:
   lazy: jsPDF (132 kB gzip) and its fonts (173 kB) load with the report dialog, the QR library with the phone
   dialog; the patient screen adds 55 kB, the calendar 8 kB. The recorder's browser code (microphone and socket,
   about 1 kB) stays in the entry: the header's recording pill reads its store. Nuxt adds prefetch hints for the lazy
-  chunks, which the browser may fetch when idle. CI fails above 210 kB (200 kB until 2026-12-13; every Czech catalog loads first), or when a first-load file contains a string
+  chunks, which the browser may fetch when idle. CI warns above 210 kB and fails above 250 kB (until 2026-12-13 it failed above 200 kB, so every feature had to
+  raise the limit; most growth is Czech text, since every Czech catalog loads first), or when a first-load file contains a string
   from inside jsPDF, its fonts or the QR library, so a static import that merges one of them into a first-load chunk
   is caught as well (checked by importing the QR library statically: 183 kB, under the limit, but the check failed);
   the script also fails when no built file holds a marker any more (`npm run size -w @codebridge/app`). The report's
