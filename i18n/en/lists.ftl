@@ -391,3 +391,10 @@ lists-team-some = { $n ->
     [one] { $n } team
    *[other] { $n } teams
 }
+
+footer-data = Data protection & GDPR
+footer-help = Technical support · Juraj Oravec
+footer-demo = Use only fictional data and documents in the GLIDE MDT demo.
+footer-processing = Information and files you submit may be stored on a server and processed using AI to prepare MDT materials. Do not enter personal information or upload real patient records.
+footer-support = For technical support, describe what happened and at which step. Do not email patient data or screenshots containing personal information.
+footer-close = Close

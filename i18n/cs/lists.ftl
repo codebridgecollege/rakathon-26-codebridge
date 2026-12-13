@@ -388,3 +388,10 @@ lists-team-some = { $n ->
     [many] { $n } týmu
    *[other] { $n } týmů
 }
+
+footer-data = Ochrana údajů a GDPR
+footer-help = Technická podpora · Juraj Oravec
+footer-demo = V demu GLIDE MDT používejte pouze smyšlené údaje a dokumenty.
+footer-processing = Zadané údaje a nahrané soubory se mohou ukládat na serveru a zpracovávat pomocí AI při přípravě podkladů pro MDT. Nevkládejte osobní údaje ani zdravotnickou dokumentaci skutečných pacientů.
+footer-support = Při potížích popište, co se stalo a v jakém kroku. Do e-mailu nepřikládejte údaje pacientů ani snímky obrazovky s osobními údaji.
+footer-close = Zavřít
