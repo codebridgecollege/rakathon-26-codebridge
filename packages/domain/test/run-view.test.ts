@@ -145,7 +145,7 @@ describe("case 10: the same view as before, from facts", () => {
   });
 
   it("documents: the same list, titles, pages, readability and note; cited parts are marked", () => {
-    const strip = (d: Item) => ({ ...d, embedded_in_cs: undefined, file: undefined, part_id: undefined, cited: undefined });
+    const strip = (d: Item) => ({ ...d, embedded_in_cs: undefined, file: undefined, part_id: undefined, document_id: undefined, cited: undefined });
     expect(NEW.documents!.documents.map(strip)).toEqual(OLD.documents!.documents.map(strip));
     expect(NEW.documents!.pages).toBe(OLD.documents!.pages);
     expect(NEW.documents!.note).toBe(OLD.documents!.note);
