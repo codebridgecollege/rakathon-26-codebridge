@@ -110,6 +110,17 @@ upload-size-kb = { $size } kB
 upload-size-mb = { $size } MB
 upload-done = Nahrané
 upload-from-phone = z telefónu
+upload-sending = Odosiela sa…
+upload-failed = Neuložené
+upload-listed = Uložený len názov a veľkosť
+upload-listed-title = Tento server ukladá obsah len pri pripravených ukážkových dokumentoch; pri ostatných súboroch uloží len názov a veľkosť.
+upload-listed-empty = Súbor je prázdny; uložený je len jeho názov.
+upload-listed-too-large = Súbor je príliš veľký; uložený je len jeho názov a veľkosť.
+upload-unread = Uložené, neprečítané
+upload-unread-format = Formát { $ext } asistent nečíta; nahrajte ho ako PDF.
+upload-unread-format-unknown = Tento formát asistent nečíta; nahrajte ho ako PDF.
+upload-unread-too-large = Súbor je príliš veľký na čítanie; je uložený, ale asistent ho nečíta.
+upload-original = Stiahnuť pôvodný súbor
 upload-remove = Odobrať { $name }
 upload-withdrawn = Odobraté z prípadu
 upload-withdraw-wrong-patient = Iný pacient
@@ -122,7 +133,7 @@ upload-part-verify = overiť
 uploads-zone-title = Presuňte súbory sem
 uploads-zone-hint = alebo kliknite a vyberte (PDF, obrázky, Word)
 uploads-none = Žiadne dokumenty nie sú nahrané.
-uploads-added = Nahrané: { $n ->
+uploads-sending = Odosielam { $n ->
     [one] { $n } súbor
     [few] { $n } súbory
     [many] { $n } súboru
@@ -131,7 +142,8 @@ uploads-added = Nahrané: { $n ->
 uploads-poor-readability = Dokument je zle čitateľný, vyžiadajte lepšiu kópiu.
 uploads-poor-readability-reasons = Dokument je zle čitateľný, vyžiadajte lepšiu kópiu. ({ $reasons })
 uploads-note = Ukážka: asistent nahrané súbory nečíta; okrem pripravených ukážkových dokumentov sa ukladá len názov a veľkosť súboru. V skutočnej prevádzke sa uložia k prípadu a prejdú kontrolou čitateľnosti.
-uploads-note-read = Nahrané PDF, fotografie (JPEG, PNG) a dokumenty Word (.docx) sa uložia k prípadu a hneď sa prečítajú: čítanie strán, kontrola čitateľnosti, laboratórne hodnoty. Z Wordu sa číta text, nie vzhľad strany. Iné formáty (napr. starý .doc) sa uložia len ako názov a veľkosť; nahrajte ich ako PDF.
+uploads-note-read = Nahrané súbory sa uložia k prípadu. PDF, fotografie (JPEG, PNG) a dokumenty Word (.docx) sa hneď prečítajú: čítanie strán, kontrola čitateľnosti, laboratórne hodnoty. Z Wordu sa číta text, nie vzhľad strany. Iné formáty (napr. starý .doc) a príliš veľké súbory asistent nečíta; v zozname sú ako „Uložené, neprečítané“, nahrajte ich ako PDF.
+uploads-note-kept = Nahrané súbory sa uložia k prípadu; tento server ich zatiaľ nečíta.
 uploads-note-pipeline = Ukážka: okrem pripravených ukážkových dokumentov sa ukladá len názov a veľkosť súboru. V skutočnej prevádzke sa uložia k prípadu a prejdú kontrolou čitateľnosti.
 
 ## "Nahrať z telefónu"

@@ -18,8 +18,10 @@ test("a file that is not the demo patient's is listed and the record stays witho
   await dlg.getByRole("textbox", { name: /^Rodné číslo/ }).fill("111111/1111");
   await dlg.getByRole("checkbox", { name: CONSENT }).check();
   await dlg.getByRole("button", { name: "Pokračovat" }).click();
+  // Its bytes are not a Word document: the demo orgs keep every file's content (UPLOAD_STORE_ORGS), and the chip says
+  // the assistant does not read it.
   await chooseFiles(page, dropZone(dlg), [syntheticFile("zprava.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")]);
-  await expect(dlg.getByText("Nahráno", { exact: true })).toHaveCount(1);
+  await expect(dlg.getByText("Uloženo, nepřečteno", { exact: true })).toHaveCount(1);
   await dlg.getByRole("button", { name: "Odebrat zprava.docx" }).click();
   await expect(dlg.getByRole("button", { name: "Zpracovat" })).toBeDisabled();
   await chooseFiles(page, dropZone(dlg), [syntheticFile("zprava.pdf")]);

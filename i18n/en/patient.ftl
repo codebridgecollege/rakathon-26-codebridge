@@ -285,11 +285,6 @@ patient-state-exam-undated = date not stated
 
 patient-upload-title = Upload document
 patient-upload-heading = Upload document · { $id }
-patient-upload-drop = Drag a PDF, DOCX or a photo of the report here
-patient-upload-pick = Choose files
-patient-upload-done-label = Uploaded:
-patient-upload-done = readability check done, the document will be added to the list. The demo stores nothing.
-patient-upload-note = After upload a readability check runs; if the quality is poor, the app asks for a better copy.
 
 ## Break-the-glass (a doctor outside the case's team, with a stated reason)
 

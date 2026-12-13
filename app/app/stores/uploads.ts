@@ -1,20 +1,24 @@
 // Documents added to a case by hand (PRODUCT.md F-34: "Dokumenty" in "Projednání na MDT", and the documents tab's
 // upload dialog). Each file goes to POST /cases/:id/documents as its own
-// request. The server keeps the content of a prepared synthetic document only and lists any other file by name and
-// size, so every file shows as "Nahráno". A row appears at once and takes the server's answer when it comes; a file the
-// server did not take (unreachable, busy) stays listed in this tab only, so the meeting never sees an upload error.
+// request. What the server keeps depends on the org (every file's content, or a prepared synthetic document's only, the
+// rest by name and size); each row's chip says which (components/uploads/chip.ts). A row appears at once as "being
+// sent" and takes the server's answer when it comes; a file the server did not take (unreachable, busy, refused) stays
+// listed in this tab only, marked as not stored with the reason, never as uploaded (user decision 2026-12-13).
 import { defineStore } from "pinia";
 import { reactive } from "vue";
 import { ApiError, type DocAlert, type DocPart, type UploadDoc, type WithdrawReason } from "@codebridge/api-client";
 import { useApi } from "../lib/api";
-import { msgId } from "../lib/msg";
+import { errMsg, msgId, type Msg } from "../lib/msg";
 import { refused } from "../lib/refused";
 import { clock } from "../lib/format";
 import { useSessionStore } from "./session";
 import { useToastStore } from "./toast";
 
 // A row of the list: the server's document, or a local row (id "local-...") until the server answers.
-export type UploadRow = Partial<UploadDoc> & { parts?: DocPart[]; alerts?: DocAlert[] } & { id: string; name: string; size: number | null; uploaded_by: string | null; when?: string; local?: boolean };
+// failed: the server did not take the file (the reason, shown on the row's chip).
+export type UploadRow = Partial<UploadDoc> & { parts?: DocPart[]; alerts?: DocAlert[] } & {
+  id: string; name: string; size: number | null; uploaded_by: string | null; when?: string; local?: boolean; failed?: Msg | null;
+};
 export type UploadList = { docs: UploadRow[]; loaded: boolean; loading: boolean; retryAt: number };
 // The case a list belongs to: the list row's file (the key of every per-case map) and the server's case id.
 export type UploadCase = { file: string; id: string };
@@ -77,7 +81,8 @@ export const useUploadsStore = defineStore("uploads", () => {
     const who = useSessionStore().me?.user.name ?? null;
     const rows: UploadRow[] = files.map((f) => ({ id: `local-${useApi().newKey()}`, name: f.name, size: f.size, uploaded_by: who, when, local: true }));
     u.docs.push(...rows);
-    useToastStore().show(msgId("uploads-added", { n: files.length }));
+    // Said while the files are on their way; each row's chip then says what the server kept of it.
+    useToastStore().show(msgId("uploads-sending", { n: files.length }));
     for (const [i, f] of files.entries()) {
       const rowId = rows[i]!.id;
       let d: UploadDoc;
@@ -85,6 +90,9 @@ export const useUploadsStore = defineStore("uploads", () => {
         d = (await useApi().uploadDocument(p.id, f, f.name)).data.document;
       } catch (e) {
         if (e instanceof ApiError && e.code === "data_reset") return;
+        if (g !== gen) return;
+        const row = u.docs.find((x) => x.id === rowId);
+        if (row) row.failed = errMsg(e);
         continue;
       }
       if (g !== gen) return;

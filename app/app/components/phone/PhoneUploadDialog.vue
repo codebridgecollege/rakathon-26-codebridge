@@ -10,6 +10,7 @@ import { clock, sizeMsg } from "../../lib/format";
 import { useMsg } from "../../lib/msg";
 import UploadList from "../uploads/UploadList.vue";
 import type { UploadListItem } from "../uploads/types";
+import { uploadChip } from "../uploads/chip";
 
 const { $t } = useFluent();
 const fmt = useMsg();
@@ -43,7 +44,8 @@ watch(
 );
 
 const items = computed<UploadListItem[]>(() =>
-  (ph.value?.docs ?? []).map((d) => ({ key: d.id, name: d.name, meta: fmt(sizeMsg(d.size || 0, lang())), chip: { text: $t("upload-done"), cls: "st-done" } })),
+  // The chip says what the server kept of each file (uploadChip); the pipeline's states show in the case's own list.
+  (ph.value?.docs ?? []).map((d) => ({ key: d.id, name: d.name, meta: fmt(sizeMsg(d.size || 0, lang())), chip: uploadChip(d, $t, fmt, { pipeline: false }) })),
 );
 
 // Escape closes this layer first; the dialog under it ignores an Escape that was handled here.

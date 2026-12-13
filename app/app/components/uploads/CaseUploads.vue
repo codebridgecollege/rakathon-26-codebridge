@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A case's hand-added documents: the drop zone, "Nahrát z telefonu", the list with
-// "Nahráno", and the note on what the demo keeps. Generic: "Projednání na MDT" (S-5) and the documents tab's dialog
+// each file's state chip (uploadChip: what the server kept and read of it), and the note on what this server keeps. Generic: "Projednání na MDT" (S-5) and the documents tab's dialog
 // pass the case and whether this user may add documents there (locked, with an optional reason shown above).
 // The pipeline's own controls for a stored document (when the server runs it) come through the "pipeline" slot.
 import { computed, watch } from "vue";
@@ -16,6 +16,8 @@ import WithdrawActions from "./WithdrawActions.vue";
 import Gap from "../patient/Gap.vue";
 import PhoneUploadButton from "../phone/PhoneUploadButton.vue";
 import type { UploadListItem } from "./types";
+import { uploadChip } from "./chip";
+import { useApi } from "../../lib/api";
 
 const props = withDefaults(defineProps<{ caseRef: UploadCase; locked?: boolean; why?: string; phoneTarget?: UploadTarget }>(), {
   locked: false,
@@ -28,10 +30,9 @@ const fmt = useMsg();
 const uploads = useUploadsStore();
 const session = useSessionStore();
 const lang = () => document.documentElement.lang || "cs";
-// The pipeline's states show only while it runs on the server; otherwise every file is "Nahráno", as before the server.
+// The pipeline's states show only while it runs on the server (uploadChip).
 const pipeline = computed(() => session.me?.features?.pipeline === true);
-const PIPE_STATES = ["queued", "processing", "processed", "failed"];
-// Where unknown uploads keep their content and the pipeline runs, the note says they are stored and read at once.
+// Where unknown uploads keep their content, the note says they are stored (and, with the pipeline, read at once).
 const keeps = computed(() => session.me?.features?.keeps_uploads === true);
 
 watch(
@@ -60,18 +61,12 @@ function warningsOf(d: UploadRow): string[] {
 
 const items = computed<UploadListItem[]>(() =>
   docs.value.map((d) => {
-    const showState = pipeline.value && !!d.state && PIPE_STATES.includes(d.state);
     const meta = [fmt(sizeMsg(d.size || 0, lang())), " · ", `${d.uploaded_by || ""}, ${whenOf(d)}`, d.source === "phone" ? ` · ${$t("upload-from-phone")}` : ""].join("");
     return {
       key: d.id,
       name: d.name,
       meta,
-      chip:
-        d.lifecycle === "withdrawn"
-          ? { text: $t("upload-withdrawn"), cls: "", title: d.lifecycle_reason_cs || "" }
-          : showState
-            ? { text: d.state_cs || "", cls: d.state === "failed" ? "k-contradiction" : "st-done", title: d.state_detail_cs || "" }
-            : { text: $t("upload-done"), cls: "st-done" },
+      chip: uploadChip(d, $t, fmt, { pipeline: pipeline.value }),
       // A document the pipeline works on, and the case's own seeded documents, are not removed from here.
       removable: !props.locked && (!d.state || d.state === "stored") && (!d.origin || d.origin === "upload"),
       warnings: d.lifecycle === "withdrawn" ? [] : warningsOf(d),
@@ -79,6 +74,8 @@ const items = computed<UploadListItem[]>(() =>
   }),
 );
 const byKey = computed(() => new Map(docs.value.map((d) => [d.id, d])));
+// A stored file the pipeline does not read has no pages to open: its original is offered as a download instead.
+const originalOf = (d: UploadRow | undefined) => (d && !d.local && d.content_stored && d.unread_reason && d.lifecycle !== "withdrawn" ? useApi().originalUrl(d.id) : null);
 // A processed or failed upload can leave the case as another patient's only where the pipeline runs for the org (demo
 // org A looks as before); a stored one is removed with the ✕ instead, and a prepared one waits for the case merge.
 const withdrawable = (d: UploadRow | undefined) =>
@@ -95,6 +92,7 @@ const pagesOf = (ps: number[]) => (ps.length > 1 && ps.every((p, i) => i === 0 |
   </template>
   <UploadList v-if="items.length" :items="items" @remove="(k) => uploads.remove(props.caseRef, String(k))">
     <template #after="{ item }">
+      <a v-if="originalOf(byKey.get(String(item.key)))" class="small" :href="originalOf(byKey.get(String(item.key)))!" download style="flex-basis:100%;margin:4px 0 0">{{ $t("upload-original") }}</a>
       <slot name="pipeline" :doc="byKey.get(String(item.key))" :pipeline="pipeline" />
       <WithdrawActions
         v-if="withdrawable(byKey.get(String(item.key)))"
@@ -109,5 +107,5 @@ const pagesOf = (ps: number[]) => (ps.length > 1 && ps.every((p, i) => i === 0 |
     </template>
   </UploadList>
   <p v-else-if="props.locked" class="muted small" style="margin:12px 0 0">{{ $t("uploads-none") }}</p>
-  <p class="muted small" style="margin:8px 0 0">{{ pipeline && keeps ? $t("uploads-note-read") : pipeline ? $t("uploads-note-pipeline") : $t("uploads-note") }}</p>
+  <p class="muted small" style="margin:8px 0 0">{{ pipeline && keeps ? $t("uploads-note-read") : keeps ? $t("uploads-note-kept") : pipeline ? $t("uploads-note-pipeline") : $t("uploads-note") }}</p>
 </template>
