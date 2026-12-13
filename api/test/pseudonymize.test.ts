@@ -38,6 +38,11 @@ describe("the gate over pseudonymized text", () => {
     }
   });
 
+  it("keeps the patient's and the staff's own placeholders next to a title", () => {
+    expect(pseudonymize("MUDr. Jana Veselá", ID).text).toBe("MUDr. [PERSONAL_4] [PERSONAL_4]");
+    expect(pseudonymize("Lipenská Věra MUDr.", ID).text).toBe("[PACIENT] [PACIENT] MUDr.");
+  });
+
   // The hospital system signs a record with the name first ("Mazaná Eva MUDr.", "Novák Jan doc. MUDr. Ph.D.").
   it("replaces a name written before the titles, and keeps label words and a name after the titles as they were", () => {
     const cases: [string, string][] = [
@@ -49,6 +54,16 @@ describe("the gate over pseudonymized text", () => {
       ["MUDr. Jan Hora, Ph.D.", "MUDr. [LEKAR_1], Ph.D."],
       ["Vyšetřil MUDr.\nDiagnóza: C50.4", "Vyšetřil MUDr.\nDiagnóza: C50.4"],
       ["Odeslán: MUDr.", "Odeslán: MUDr."],
+      ["Hora, Jan, MUDr.", "[LEKAR_1], MUDr."],
+      ["Hora Jan MUDr", "[LEKAR_1] MUDr"],
+      ["Hora Jan MUDr. Ph. D.", "[LEKAR_1] MUDr. Ph. D."],
+      ["Hora J. prim. MUDr.Ph.D.", "[LEKAR_1] prim. MUDr.Ph.D."],
+      ["Hora Jan MUDr., Kos Eva MUDr.", "[LEKAR_2] MUDr., [LEKAR_1] MUDr."],
+      // Headings and abbreviations before a title stay readable.
+      ["Indikace RT MUDr.", "Indikace RT MUDr."],
+      ["Konzultace ORL MUDr.", "Konzultace ORL MUDr."],
+      ["ZÁVĚR CA PRSU MUDR.", "ZÁVĚR CA PRSU MUDR."],
+      ["Vyšetřující Lékař MUDr.", "Vyšetřující Lékař MUDr."],
     ];
     for (const [line, out] of cases) {
       const p = pseudonymize(line, { ...ID, staffNames: [] });

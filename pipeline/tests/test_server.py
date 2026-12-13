@@ -281,6 +281,14 @@ def test_redact_doctor_with_several_titles_or_the_name_first():
     assert _redacted_words(["Kontrola", "MUDr.", "Hora"]) == ["Hora"]
     assert _redacted_words(["Vyšetřil", "MUDr."]) == []
     assert _redacted_words(["Odeslán:", "MUDr."]) == []
+    assert sorted(_redacted_words(["Hora,", "Jan,", "prim.", "MUDr.Ph.D."])) == ["Hora,", "Jan,"]
+    assert _redacted_words(["prim.MUDr.", "Jan", "Hora"]) == ["Jan", "Hora"]
+    assert sorted(_redacted_words(["Hora", "J.", "MUDr.", "Ph.", "D."])) == ["Hora", "J."]
+    # Headings and abbreviations before a title stay readable, as in the text pseudonymization.
+    assert _redacted_words(["Indikace", "RT", "MUDr."]) == []
+    assert _redacted_words(["ZÁVĚR", "CA", "PRSU", "MUDR."]) == []
+    assert _redacted_words(["Vyšetřující", "Lékař", "MUDr."]) == []
+    assert _redacted_words(["přim.", "konfigurace"]) == []
 
 
 def test_redact_ink_marks(base):
