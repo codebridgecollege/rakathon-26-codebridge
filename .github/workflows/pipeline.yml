@@ -10,9 +10,9 @@ name: Pipeline
 on:
   push:
     branches: [main]
-    paths: ["pipeline/**", "samples/**", "data/derived/**", "fixtures/data/**", "scripts/*.py", "packages/domain/schema/**", "packages/domain/test/extraction-key-vectors.json", ".github/workflows/pipeline.yml"]
+    paths: ["pipeline/**", "samples/**", "data/derived/**", "fixtures/data/**", "fixtures/convert/**", "i18n/*/alerts.ftl", "scripts/*.py", "packages/domain/schema/**", "packages/domain/test/extraction-key-vectors.json", ".github/workflows/pipeline.yml"]
   pull_request:
-    paths: ["pipeline/**", "samples/**", "data/derived/**", "fixtures/data/**", "scripts/*.py", "packages/domain/schema/**", "packages/domain/test/extraction-key-vectors.json", ".github/workflows/pipeline.yml"]
+    paths: ["pipeline/**", "samples/**", "data/derived/**", "fixtures/data/**", "fixtures/convert/**", "i18n/*/alerts.ftl", "scripts/*.py", "packages/domain/schema/**", "packages/domain/test/extraction-key-vectors.json", ".github/workflows/pipeline.yml"]
   workflow_dispatch:
 
 concurrency:

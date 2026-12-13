@@ -232,11 +232,22 @@ FTL_BODY = (
 )
 
 
+# The messages of the alert the AI extraction raises when it did not read a document or some of its pages (rule
+# ai_not_read, packages/domain/src/fragments.ts), with the reason the documents tab shows too. Written by hand in the
+# Worker's change, kept here so the catalogs stay what this script writes.
+FTL_AI = {
+    "cs": "\n# The AI did not read a document, or pages of it (ExtractDocumentWorkflow; rule ai_not_read). $reason: the code's group\n# (packages/domain fragments.ts aiReason); $code: the code itself. Shared by the alert and the documents tab.\nai-not-read-reason = { $reason ->\n        [identifier] Text nebyl předán AI: v textu zůstal osobní údaj, který se nepodařilo skrýt.\n        [budget] Vyčerpán limit AI.\n        [unavailable] Služba AI neodpověděla.\n        [too_large] Dokument je pro AI příliš dlouhý.\n        [refused] Služba AI dokument odmítla zpracovat.\n        [off] AI není na serveru zapnutá.\n        [identity] Dokument nebyl předán AI: totožnost pacienta na stranách nebyla ověřena.\n        [identity_conflict] Dokument nebyl předán AI: strany možná patří jinému pacientovi.\n       *[other] Kód chyby: { $code }.\n    }\n# $scope pages: the pages' items are missing from the overview; image: only the image reading failed, the items come\n# from the text reading, each marked for checking. $document: the document's name; $pages: page numbers.\nalert-ai-not-read = { $scope ->\n        [image] AI nepřečetla obraz stran { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje z těchto stran jsou z textového čtení a označené k ověření.\n       *[pages] AI nepřečetla strany { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje, které čte AI, z těchto stran v přehledu chybí; přečtěte je v originálu.\n    }\n",
+    "sk": "\n# The AI did not read a document, or pages of it. See the Czech file.\nai-not-read-reason = { $reason ->\n        [identifier] Text nebol odovzdaný AI: v texte zostal osobný údaj, ktorý sa nepodarilo skryť.\n        [budget] Vyčerpaný limit AI.\n        [unavailable] Služba AI neodpovedala.\n        [too_large] Dokument je pre AI príliš dlhý.\n        [refused] Služba AI odmietla dokument spracovať.\n        [off] AI nie je na serveri zapnutá.\n        [identity] Dokument nebol odovzdaný AI: totožnosť pacienta na stranách nebola overená.\n        [identity_conflict] Dokument nebol odovzdaný AI: strany možno patria inému pacientovi.\n       *[other] Kód chyby: { $code }.\n    }\nalert-ai-not-read = { $scope ->\n        [image] AI neprečítala obraz strán { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje z týchto strán sú z textového čítania a označené na overenie.\n       *[pages] AI neprečítala strany { $pages } dokumentu { $document }. { ai-not-read-reason } Údaje, ktoré číta AI, z týchto strán v prehľade chýbajú; prečítajte ich v origináli.\n    }\n",
+    "en": "\n# The AI did not read a document, or pages of it. See the Czech file.\nai-not-read-reason = { $reason ->\n        [identifier] The text was not sent to the AI: personal data remained in the text that could not be hidden.\n        [budget] The AI limit is used up.\n        [unavailable] The AI service did not answer.\n        [too_large] The document is too long for the AI.\n        [refused] The AI service refused to process the document.\n        [off] The AI is not switched on on the server.\n        [identity] The document was not sent to the AI: the patient's identity on its pages was not verified.\n        [identity_conflict] The document was not sent to the AI: its pages may belong to another patient.\n       *[other] Error code: { $code }.\n    }\nalert-ai-not-read = { $scope ->\n        [image] The AI did not read the image of pages { $pages } of { $document }. { ai-not-read-reason } Items from these pages come from the text reading and are marked for checking.\n       *[pages] The AI did not read pages { $pages } of { $document }. { ai-not-read-reason } Items the AI reads from these pages are missing from the overview; read them in the original.\n    }\n"
+}
+
+
 def ftl_text(locale: str) -> str:
     out = [FTL_HEADER[locale] + FTL_BODY]
     for mid, by_locale in MESSAGES.items():
         out.append(f"\n{mid} = {by_locale[locale]}\n")
     out.append(FTL_EXTRA[locale])
+    out.append(FTL_AI[locale])
     return "".join(out)
 
 
