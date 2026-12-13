@@ -2,9 +2,10 @@
 // - Step 1, the referral: the form's checks before any request, the FHIR import through the server, a birth number
 //   already in the list warns with a link and needs "Přesto vytvořit nový záznam" (never a silent second record).
 //   "Pokračovat" creates the case open for intake (POST /cases, intake: true), visible only to this user until done.
-// - Step 2, the documents: every file is listed at once as "Nahráno" and goes to the intake as its own upload; the
-//   server keeps a prepared synthetic document's content and lists any other file by name and size, so nothing is
-//   refused in the demo. A document of another patient is flagged on its row.
+// - Step 2, the documents: every file is listed at once and goes to the intake as its own upload; its chip then says
+//   what the server kept (components/uploads/chip.ts): the content, or only the name and size where the org keeps
+//   prepared synthetic documents only, so nothing is refused in the demo and nothing claims more than happened. A
+//   document of another patient is flagged on its row.
 // - Step 3, processing: the stages tick by while the uploads finish, then the server's verdict (GET .../intake) decides
 //   the closing sentence, and "Přidat do databáze" completes the intake.
 // Closing the dialog, going back to the referral, navigating away or switching the user discards the open intake and
@@ -31,7 +32,8 @@ export type IntakeForm = {
   nfg: boolean;
 };
 export type FieldId = keyof IntakeForm;
-export type IntakeFile = { key: number; name: string; size: number; doc?: UploadDoc };
+// failed: the server did not take the file (the reason, shown on the row's chip).
+export type IntakeFile = { key: number; name: string; size: number; doc?: UploadDoc; failed?: Msg | null };
 
 const emptyForm = (): IntakeForm => ({ nf0: "", nf1: "", nf2: "", nf3: "", nf4: "", nf5: "", nf6: "", nf7: "", nfa: "", nfq: "", nfg: false });
 // The server's field names in its refusals, mapped to the form's ids.
@@ -344,7 +346,7 @@ export const useIntakeStore = defineStore("intake", () => {
   };
 
   // Every file is listed at once; a file with a name already listed is skipped with a note. Each goes to the intake
-  // on the server as its own upload; a file the server did not take stays listed here only.
+  // on the server as its own upload; a file the server did not take stays listed here only, marked as not stored.
   function addFiles(list: File[]) {
     if (!isOpen.value || !list.length) return;
     const have = new Set(files.value.map((f) => f.name));
@@ -363,7 +365,10 @@ export const useIntakeStore = defineStore("intake", () => {
         let d: UploadDoc;
         try {
           d = (await useApi().uploadDocument(id, f, f.name)).data.document;
-        } catch {
+        } catch (e) {
+          // Listed here as not stored, with the reason; a later file goes on.
+          const row = files.value.find((x) => x.key === keys[i]);
+          if (row && caseId.value === id) row.failed = errMsg(e);
           continue;
         }
         if (caseId.value !== id) return;

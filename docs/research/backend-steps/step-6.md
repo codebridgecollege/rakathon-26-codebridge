@@ -830,9 +830,10 @@ rules) are not built.
   bytes are stored; any other file (unknown PDF, another format, ZIP,
   empty or oversized) is only listed, with name, size, declared media
   type, uploader and time, and no content, hash, fixture or identity
-  result. `store_unprocessed` also stores unknown PDFs and, since issue
-  #18, JPEG and PNG photos; `UPLOAD_STORE_ORGS` applies it per org (below,
-  "Keeping uploads per org"). A repeat (the same
+  result. `store_unprocessed` stores every file since 2026-12-13 (before:
+  unknown PDFs and, since issue #18, JPEG and PNG photos and `.docx`), and
+  says which it does not read; `UPLOAD_STORE_ORGS` applies it per org
+  (below, "Keeping uploads per org" and "Storing every file"). A repeat (the same
   bytes, or the same name) answers 200 with the document already listed
   (the step 2 table keeps `UNIQUE(case_id, file_name)`; a new unique index
   adds `(case_id, sha256)`); 409 `duplicate` is left only for two uploads
@@ -881,15 +882,17 @@ rules) are not built.
   alert events, and every non-seed document with its pages and parts. The
   local reset now reports 45 statements. `seed.py` counts triggers without
   it.
-- Page ("Projednání", tab "Dokumenty") in API mode: it looks as before the
-  server (any file, every row "Nahráno", no refusal or error text). Each
-  file is listed at once and goes to the server; the row takes the
-  server's answer, and the identity alert shows on the row and on the
-  case. A file the server did not take (unreachable, rate limit) stays
-  listed in the browser only. The pipeline's states and "Přečíst bez AI"
-  show only when `/api/me` reports `features.pipeline` for the acting org
-  (issue #18; before, `/api/health`). Embedded mode
-  keeps the browser-only list.
+- Page ("Projednání", tab "Dokumenty", and the documents tab's "Nahrát
+  dokument" dialog) in API mode: any file, no refusal for its type. Each
+  file is listed at once as "Odesílá se…" and goes to the server; the row
+  takes the server's answer, and its chip says what was kept (since
+  2026-12-13, below: "Nahráno", "Uloženo, nepřečteno", "Uložen jen název
+  a velikost"), and the identity alert shows on the row and on the case. A
+  file the server did not take (unreachable, rate limit, a refusal) stays
+  listed in the browser only, as "Neuloženo" with the reason. The
+  pipeline's states and "Přečíst bez AI" show only when `/api/me` reports
+  `features.pipeline` for the acting org (issue #18; before,
+  `/api/health`). Embedded mode keeps the browser-only list.
 
 ### Intake on the server (6a-2)
 
@@ -1117,11 +1120,80 @@ rules) are not built.
   Trade-off: the stored original still carries its EXIF data, location
   included; it is kept because the original stays findable and unchanged
   (CLAUDE.md), and it is read only by the pipeline.
-- **Not converted.** Office files (DOCX, ODT) stay listed only: converting
-  them needs LibreOffice, which would make the page reader image several
-  hundred MB larger; the doctor uploads a PDF instead. HEIC photos are not
-  decoded either (no HEIC support in PyMuPDF or Pillow without another
-  library); a browser's file picker on a phone sends JPEG.
+- **Not converted.** Old Office files (`.doc`, ODT, Excel) are not read:
+  converting them needs LibreOffice, which would make the page reader
+  image several hundred MB larger; the doctor uploads a PDF instead. A
+  Word `.docx` has its text read (`page_reader/docx_pdf.py`). HEIC photos
+  are not decoded either (no HEIC support in PyMuPDF or Pillow without
+  another library); a browser's file picker on a phone sends JPEG. Since
+  2026-12-13 such files are stored but not read (next section).
+
+### Storing every file, and saying what was kept (2026-12-13)
+
+User decision 2026-12-13 (Juro): "we MUST NOT create a system that lies to
+its users". Before, an org keeping content stored PDFs, photos and `.docx`
+only; any other file and any file over `UPLOAD_MAX_BYTES` kept only its
+listing row, while the list showed the same "Nahráno" chip.
+
+- **Every file is stored where the org keeps content**
+  (`uploadPolicy(...) === "store_unprocessed"`: `UPLOAD_STORE_ORGS`, which
+  lists every demo org on the deployed host, or
+  `UPLOAD_POLICY=store_unprocessed`). The object goes to
+  `uploads/<case>/<doc><ext>` with its SHA-256 (`storedTypeOf` in
+  `api/src/domain/documents.ts`: type and extension from the bytes for
+  PDF, JPEG/PNG and `.docx`; otherwise the declared type when plausible,
+  never a type sniffing would confirm or one a browser runs, and the
+  name's plain extension, else `application/octet-stream` and `.bin`).
+  Repeats work as before (same bytes, 200 with the document already there).
+- **Stored, not read.** Only PDF, JPEG/PNG and `.docx` start the pipeline.
+  Any other kept file keeps `state = 'stored'` and gets
+  `documents.unread_reason = 'format'` (migration 0024; a column rather
+  than a new `state` value, because the state's CHECK cannot change
+  without rebuilding the documents table with its foreign keys and
+  triggers; `demo_reset_uploads` deletes the rows with every other
+  upload). `autoStart` skips it, `startRun` and "Přečíst bez AI" refuse it
+  (409 `document_not_readable`), `levelOf` counts it as not covered (the
+  case is at most "partial"), and it adds no fact, so it never satisfies or
+  silences a missing-document check. A listing row says why too:
+  `not_kept` (the org keeps fixtures only), `empty`, or `too_large` (an
+  oversized NIS attachment, never fetched).
+- **Oversized files are streamed.** Over `UPLOAD_MAX_BYTES` (20 MB), where
+  the org keeps content, the request body goes to R2 without being read
+  into memory (`streamToR2` in `api/src/routes/documents.ts`): a
+  `TransformStream` copies each chunk into a `crypto.DigestStream`, and a
+  `FixedLengthStream` of the declared length gives R2 its size and fails
+  the put when the body is shorter or longer (then 400, object deleted).
+  The hash is known only after the put, so the repeat check runs after it
+  and a repeat deletes the new object. Such a file is `too_large`, not
+  read, and not recognised as a fixture. A declared size over 100 MB (the
+  Cloudflare request limit, `UPLOAD_HARD_MAX_BYTES`) is refused with 413
+  `file_too_large` before the body is touched. The rate limit and the
+  40-document cap apply as before. In the local R2 simulator a refused
+  streamed put logs an uncaught "Network connection lost" from the
+  simulator itself; the route handles the refusal.
+- **The original.** `GET /api/documents/:id/original` serves a stored,
+  current upload's file as a download only (`Content-Disposition:
+  attachment`, `Content-Security-Policy: sandbox`, nosniff), with the same
+  clinical access check as a page, and logs "stáhl(a) původní soubor
+  dokumentu (<size>)". The upload list and the reading panel offer it
+  ("Stáhnout původní soubor") for a file that is stored but not read,
+  since it has no pages to open.
+- **What the page says** (`app/app/components/uploads/chip.ts`, used by
+  the case's list, the intake and the phone dialog): "Odesílá se…" until
+  the answer; "Neuloženo" with the reason when the server did not take
+  it; "Uložen jen název a velikost" when `content_stored` is false (the
+  tooltip names the reason); "Uloženo, nepřečteno" with "Formát .doc
+  asistent nečte; nahrajte jej jako PDF." or the size reason; the
+  pipeline's state where it runs; otherwise "Nahráno". The toast says
+  "Odesílám n souborů", never "Nahráno". The note under the list follows
+  `features.keeps_uploads` and `features.pipeline`. The phone page
+  (`api/public/phone-upload.html`) gets `content_stored` and
+  `unread_reason` in its answer and says "✓ Uloženo", "Uloženo,
+  nepřečteno", "Uložen jen název" or "Neuloženo" per file. The documents
+  tab's "Nahrát dokument" dialog, which used to say "Nahráno: kontrola
+  čitelnosti proběhla" without storing anything, now holds the case's real
+  upload list.
+
 
 ### Processing on upload (issue #18)
 

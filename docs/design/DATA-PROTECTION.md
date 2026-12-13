@@ -326,36 +326,64 @@ OpenID Connect (OIDC, the standard login protocol); design and details in
   the Cloudflare Container in the EU (or `PAGE_READER_URL` locally), with no storage and no body in its logs. Only
   the result (`matches`, `conflicts`, `cannot_verify`, per page) comes back and is stored; the Workflow's step results
   hold the code only. A registered fixture's identity is never sent (the registry decides it).
-- **The shared demo stores the content of known synthetic files only.**
-  The upload route hashes a PDF in memory and stores its bytes only when
-  the hash is a registered fixture (`UPLOAD_POLICY=fixtures_only`). Any
-  other file (another PDF, Word, an image, an empty or oversized file) is
-  accepted so the demo never refuses an upload (user decision
-  2026-10-18), but only listed: the `documents` row keeps its name, size,
-  declared media type, uploader and time, with no content, no hash and no
-  identity result, and nothing goes to R2. Stored, the content would be
-  third-party data without clearance in a database every visitor reads.
-  The trade-off: the file still travels to the Worker and sits in its
-  memory for the request, and its name is kept, which may name a patient
-  (the name is display data only and never enters the access log; it
-  travels in the `X-File-Name` header, so check that Workers Logs do not
-  record request headers, as for the Access header in `api/AGENTS.md`).
-  Other policies are for team staging and local work only, and
-  `UPLOAD_STORE_ORGS` keeps content per org. Since 2026-11-05 (Soňa's
-  decision) it lists the demo orgs on the deployed host, together with
-  `PIPELINE_ORGS` and `MODEL_ORGS`: uploaded files are kept, read, and
-  sent to the AI model, so the demo orgs must hold synthetic files only
-  (anyone with a demo account can act in them). This trades privacy for
-  a working app; real patients wait for FNO's clearance. A Word document
-  is read for its text only (`page_reader/docx_pdf.py` builds a new PDF, so
-  its metadata does not travel on). A kept photo is stored as uploaded, EXIF (including a
-  location) and all; the pipeline reads only the PDF it converts it to,
+- **The demo orgs store every uploaded file; the list says what was kept and read.**
+  Where the org keeps content (`UPLOAD_STORE_ORGS`, which on the deployed
+  host lists every demo org, `demo-a,demo-b,demo-c`, since Soňa's decision
+  of 2026-11-05 for org A and the team's for B and C), every uploaded
+  file's bytes go to R2 with their hash, whatever the type or size: a file
+  over `UPLOAD_MAX_BYTES` (20 MB) is streamed there without being read
+  into the Worker's memory. The pipeline reads PDFs, JPEG/PNG photos and
+  Word `.docx` files and sends them to the AI model where `MODEL_ORGS`
+  says so; any other file (an old `.doc`, ODT, Excel, HEIC, a text file)
+  and an oversized one are kept but never read, and the list shows them
+  as "Uloženo, nepřečteno" with the reason. The original can be
+  downloaded by those who may open the case (an attachment only, with one
+  access-log line).
+  Why: Juro decided on 2026-12-13 that "we MUST NOT create a system that
+  lies to its users". Until then such a file was accepted but only its
+  name and size were kept, while the list showed the same "Nahráno" as for
+  a stored file. A doctor who uploads a document must be able to rely on
+  it being there.
+  **Who answers for uncleared data:** anyone with a demo account can
+  upload to the demo orgs, so they must hold synthetic files only. Juro
+  takes responsibility (his decision, 2026-12-13) for removing any
+  uncleared or real data uploaded there and for reporting it; reset-demo
+  deletes every upload, and a single file goes with "Odebrat" while it is
+  unprocessed.
+  **The privacy trade-off:** storing everything keeps more third-party
+  data than before (any format, up to the Cloudflare request limit of
+  100 MB, which the route also enforces), in a database every demo user
+  can read; an unread file is still stored as uploaded, metadata and all
+  (a photo's EXIF location, an Office file's author). Any demo account
+  can also put up to 40 files of up to 100 MB each into one case, with
+  the upload rate limit (`RL_UPLOAD`) as the only brake: a cost and abuse
+  exposure that reset-demo clears. The access log
+  records the upload (size and the start of the hash, never the name) and
+  every download of an original. The file still travels to the Worker,
+  and its name is kept, which may name a patient (display data only,
+  never in the access log; it travels in the `X-File-Name` header, so
+  check that Workers Logs do not record request headers, as for the
+  Access header in `api/AGENTS.md`).
+  A Word document is read for its text only (`page_reader/docx_pdf.py`
+  builds a new PDF, so its metadata does not travel on). A kept photo is
+  stored as uploaded; the pipeline reads only the PDF it converts it to,
   which drops that metadata (step-6.md, "Keeping uploads per org").
+  Real patients wait for FNO's clearance whatever this setting says.
+- **An org that keeps fixtures only says so.** Under
+  `UPLOAD_POLICY=fixtures_only` (an org not in `UPLOAD_STORE_ORGS`) the
+  upload route hashes a PDF in memory and stores its bytes only when the
+  hash is a registered fixture. Any other file is accepted so the demo
+  never refuses an upload (user decision 2026-10-18), but only listed:
+  the `documents` row keeps its name, size, declared media type, uploader
+  and time, with no content, no hash and no identity result, and nothing
+  goes to R2. The list and the phone page say "Uložen jen název a
+  velikost" for it, never "Nahráno" (2026-12-13).
 - **Stored uploads** live in the EU bucket under `uploads/<case>/`, with
   a `documents` row (name, size, hash). The access log records actor,
   case, document ID, size and the first 12 hex characters of the hash
   (for a listed file: "uložen jen název a velikost" and the size), never
-  the file name (it may name the patient) or content. A removed
+  the file name (it may name the patient) or content. A download of the
+  original is logged with the size only. A removed
   upload is deleted, rows and file. An intake left open is deleted with
   its files after 24 hours; reset-demo deletes every upload.
 - **A FHIR referral is read, not kept.** The server fills the form from
@@ -419,8 +447,10 @@ as for the Access header (`api/AGENTS.md`). The
 phone page removes the token from the address bar and keeps it in the
 tab's `sessionStorage`; the browser history and the QR scanner app may
 still keep the full URL until it expires. Files take the same upload path as a
-desktop upload (fixtures stored, anything else listed by name and size),
-logged under the desktop user. Session rows are deleted by reset-demo and
+desktop upload (in a demo org every file stored; where the org keeps
+fixtures only, anything else listed by name and size), logged under the
+desktop user. The phone hears back what was kept of each of its files
+(stored, stored but not read, only the name, or refused), nothing else. Session rows are deleted by reset-demo and
 a day after their expiry. The trade-off: whoever holds the QR code (a
 photo of the screen, a shoulder-surfer) can add files to that case until
 it expires, and see the names of the files sent with that code; they

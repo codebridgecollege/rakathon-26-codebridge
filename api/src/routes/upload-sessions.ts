@@ -177,7 +177,10 @@ phoneUpload
     await actAsCreator(c, s);
     // The case ID and the names and sizes of the files sent with this code: nothing about the patient or the case's
     // other documents.
-    const files = (await sessionDocuments(c.env.DB, c.var.viewer.org, s.id)).map((d) => ({ name: d.file_name, size: d.size_bytes, uploaded_at: d.created_at }));
+    // Whether each file's content was kept and read, so the phone says what happened to it, not only that it was sent.
+    const files = (await sessionDocuments(c.env.DB, c.var.viewer.org, s.id)).map((d) => ({
+      name: d.file_name, size: d.size_bytes, uploaded_at: d.created_at, content_stored: !!d.original_r2_key, unread_reason: d.unread_reason,
+    }));
     return c.json({ case_id: s.case_id, expires_at: s.expires_at, max_files: UPLOAD_SESSION_MAX_FILES, files });
   })
   .post("/upload-sessions/current/files", async (c) => {
@@ -209,6 +212,7 @@ phoneUpload
     if (u.doc_count >= MAX_DOCUMENTS_PER_CASE) throw UP.tooMany();
     const sent = fileNameOf(c.req.header("x-file-name"));
     const r = await receiveUpload(c, s.case_id, u, breakGlass, { source: "phone", sessionId: s.id });
-    // The phone gets back what it sent: never the name of a document already in the case, its identity result or details.
-    return c.json({ data: { name: sent, size: r.document.size } }, r.status);
+    // The phone gets back what it sent and what the server kept of it (content or only name and size, read or not):
+    // never the name of a document already in the case, its identity result or details.
+    return c.json({ data: { name: sent, size: r.document.size, content_stored: r.document.content_stored, unread_reason: r.document.unread_reason } }, r.status);
   });
