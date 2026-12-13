@@ -643,7 +643,7 @@ function documents(x: Ctx, docs: DocInfo[] | null): CaseData["documents"] {
       const p = info?.parts?.[Number(/\/p(\d+)$/.exec(partId)?.[1] ?? k)];
       const cited = kinds.get(partId)?.size === 1 && kinds.get(partId)!.has("cited");
       // Without the document list the part has no title; its ID stands in, so the source still opens.
-      list.push(p ? ({ ...p, title_cs: p.title_cs, file, part_id: partId, cited } as DocumentInfo) : { title_cs: partId, file, part_id: partId, pages: [], cited });
+      list.push(p ? ({ ...p, title_cs: p.title_cs, file, part_id: partId, cited, document_id: d.document_id } as DocumentInfo) : { title_cs: partId, file, part_id: partId, pages: [], cited, document_id: d.document_id });
     });
   }
   // No stored document at all is "not stated", never "0 pages".
