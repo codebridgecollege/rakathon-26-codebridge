@@ -6,6 +6,7 @@ import type {
   CreatedCase,
   CreatedUploadSession,
   DemoPicker,
+  DocumentPipeline,
   EarlierFact,
   Extraction,
   FhirReferral,
@@ -182,7 +183,7 @@ export function createApiClient(opts: ClientOptions = {}) {
     page: (docId: string, n: number) => t.get<Loose>(`/documents/${enc(docId)}/pages/${enc(n)}`),
     // The image URL for an <img>, which cannot send a header; the demo user then travels in the cb_demo_user cookie.
     pageImageUrl: (docId: string, n: number) => `${opts.base ?? "/api"}/documents/${enc(docId)}/pages/${enc(n)}/image`,
-    pipeline: (docId: string) => t.get<Loose>(`/documents/${enc(docId)}/pipeline`),
+    pipeline: (docId: string) => t.get<DocumentPipeline>(`/documents/${enc(docId)}/pipeline`),
     // The server's verdict on an open intake's uploads; each read is an access-log row ("intake.view").
     intake: (caseId: string) => t.get<IntakeStatus>(`/cases/${enc(caseId)}/intake`),
     transcript: (caseId: string) => t.get<Loose>(`/cases/${enc(caseId)}/transcript`),

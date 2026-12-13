@@ -1,7 +1,7 @@
 // Fragments and the case merge (fragments.ts): the pipeline's own fragment from the lab parser's output, readability
 // and identity per page, and the composition of several producers' fragments into one drafted run. Synthetic values.
 import { describe, expect, it } from "vitest";
-import { composeFragments, pipelineFragment, type Fragment, type ParsedLabs } from "../src/fragments";
+import { aiNotReadAlert, aiReason, composeFragments, pipelineFragment, type AiOutcome, type Fragment, type ParsedLabs } from "../src/fragments";
 import { FACT_KINDS, type DocumentSource } from "../src/extraction/types";
 
 const point = (value: string, page: number, extra: Record<string, unknown> = {}) => ({
@@ -185,3 +185,59 @@ describe("pipelineFragment and the document's identity", () => {
   });
 });
 
+
+describe("the AI's own alert (ai_not_read)", () => {
+  const ok = (part: string, pages: number[]): AiOutcome => ({ step: "extract", part, pages, code: null });
+
+  it("raises one alert per document naming the unread pages and the first failing step's reason, codes only", () => {
+    const a = aiNotReadAlert("up-1", [ok("up-1/p0", [1]), { step: "extract", part: "up-1/p1", pages: [2, 3], code: "identifier_remains" }, { step: "extract", part: "up-1/p2", pages: [4], code: "busy" }]);
+    expect(a).toEqual({
+      rule: "ai_not_read",
+      subject: "up-1",
+      kind: "unclear",
+      facts: [],
+      message: { id: "alert-ai-not-read", args: { document: "up-1", pages: "2, 3, 4", scope: "pages", reason: "identifier", code: "identifier_remains" } },
+      note: null,
+    });
+  });
+
+  it("says when only the image reading failed, and stays silent when every step answered or only another patient's pages were withheld", () => {
+    expect(aiNotReadAlert("up-1", [{ step: "read", part: null, pages: [2], code: "budget_org" }, ok("up-1/p0", [1, 2])])!.message.args).toMatchObject({ pages: "2", scope: "image", reason: "budget" });
+    expect(aiNotReadAlert("up-1", [ok("up-1/p0", [1])])).toBeNull();
+    // The identity alert already says why those pages were not read.
+    expect(aiNotReadAlert("up-1", [ok("up-1/p0", [1]), { step: "withheld", part: null, pages: [2], code: "identity_conflict" }])).toBeNull();
+    // Pages never checked for identity have no other alert: this one names them.
+    expect(aiNotReadAlert("up-1", [{ step: "withheld", part: null, pages: [1, 2], code: "identity_unchecked" }])!.message.args).toMatchObject({ pages: "1, 2", reason: "identity" });
+  });
+
+  it("groups every model interface code, and leaves an unknown one to the generic message", () => {
+    const groups = Object.fromEntries(
+      ["identifier_remains", "budget_org", "budget_case", "budget_page", "busy", "network", "upstream_error", "too_large", "refused", "model_off", "misconfigured", "bad_output", "image_not_redacted", "answer_unusable", null].map((c) => [String(c), aiReason(c)]),
+    );
+    expect(groups).toEqual({
+      identifier_remains: "identifier",
+      budget_org: "budget",
+      budget_case: "budget",
+      budget_page: "budget",
+      busy: "unavailable",
+      network: "unavailable",
+      upstream_error: "unavailable",
+      too_large: "too_large",
+      refused: "refused",
+      model_off: "off",
+      misconfigured: "off",
+      bad_output: "other",
+      image_not_redacted: "other",
+      answer_unusable: "other",
+      null: "other",
+    });
+  });
+
+  it("reaches the composed run next to the pipeline's alerts", () => {
+    const pl = pipelineFragment({ ...base, labs: { draws: [], tests: [] }, pages: [{ n: 1, level: "good" }], identity: [{ n: 1, result: "matches" }], parts: [{ part_id: "up-1/p0", pages: [1] }] });
+    const outcomes: AiOutcome[] = [{ step: "extract", part: "up-1/p0", pages: [1], code: "identifier_remains" }];
+    const ai: Fragment = { ...pl, producer: "ai", facts: [], sources: [], checks: [], alerts: [aiNotReadAlert("up-1", outcomes)!], outcomes };
+    const d = composeFragments("C", "r", "2026-10-20T08:00:00Z", [pl, ai]);
+    expect(d.alerts.map((a) => [a.rule, a.kind, a.subject])).toEqual([["ai_not_read", "unclear", "up-1"]]);
+  });
+});

@@ -279,6 +279,35 @@ export type DocPart = {
 export type DocAlert = { kind: "poor_copy" | "identity"; message: { id: string; args: Record<string, string> } };
 export type CaseDocuments = { case_id: string; processing_level: "full" | "partial" | "none"; documents: (UploadDoc & { parts?: DocPart[]; alerts?: DocAlert[] })[] };
 
+/**
+ * The AI part of a document's latest pipeline run (ExtractDocumentWorkflow), in GET /documents/:id/pipeline.
+ * off: the model does not run for the org; queued and running: still going; done: at least one part was read;
+ * failed: no part was read, or the Workflow failed or never started. `unread_pages`: pages the model never read. `codes`: the codes of the steps that got no
+ * answer (fragments.ts AiOutcome), `reason`: the group of the first one (fragments.ts aiReason), for the Fluent
+ * message ai-not-read-reason. `finished_at`: when the AI fragment was written, so the page can wait for the case run
+ * composed after it. Counts, page numbers and codes only.
+ */
+export type AiStatus = {
+  state: "off" | "queued" | "running" | "done" | "failed";
+  facts: number | null;
+  unread_pages: number[];
+  /** Pages whose image the vision model did not read: their items come from the local reading, marked for checking. */
+  image_pages: number[];
+  codes: string[];
+  reason: string | null;
+  finished_at: string | null;
+};
+// GET /documents/:id/pipeline: the no-AI run as the route lists it (read by name, kept loose), its labs and diff, and
+// the AI part.
+export type DocumentPipeline = {
+  document_id: string;
+  enabled: boolean;
+  run: ({ id: string; state: string; finished_at: string | null } & Record<string, unknown>) | null;
+  labs?: unknown;
+  diff_points?: unknown;
+  ai?: AiStatus | null;
+};
+
 // "Import z NIS" (issue #22): the link a patient row has to a NIS record, and the candidates of a search.
 export type NisLink = { nis_patient_id: string; nis_version: string | null; identity_check: string; by_name: string; at: string };
 // GET /cases/:id/nis/record: the record a fact rests on, its fields as the record gives them, and the whole record.

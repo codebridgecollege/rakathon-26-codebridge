@@ -623,7 +623,8 @@ function alerts(x: Ctx): CaseData["alerts"] {
       based_on: refsOf(x, fs).map((i) => x.refs[i]!),
       // Relevant to the MDT question: the alert rests on a fact the drafted question rests on (else the latest finding).
       // A page of another patient matters whatever the question: it comes first, so it is never one click away.
-      relevant: a.kind === "identity" || fs.some((f) => basis.has(f.id)),
+      // A document the AI did not read leaves gaps that "neuvedeno" would hide: it comes first too.
+      relevant: a.kind === "identity" || a.rule === "ai_not_read" || fs.some((f) => basis.has(f.id)),
     });
   }
   return { flags };
