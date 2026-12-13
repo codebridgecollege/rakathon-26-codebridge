@@ -57,7 +57,7 @@ intake-fhir-bad-json = Import se nezdařil: data nejsou platný JSON.
 ## Step 2: documents
 
 intake-docs-zone-title = Přetáhněte dokumenty sem
-intake-docs-zone-hint = nebo klikněte a vyberte (PDF, DOC/DOCX, XLS/XLSX, ODT nebo ZIP, nejvýše 20 MB)
+intake-docs-zone-hint = nebo klikněte a vyberte (PDF, fotografie, Word .docx; jiné formáty se uloží, ale asistent je nečte)
 intake-already-uploaded = Už nahráno: { $names }
 intake-back = Zpět
 intake-process = Zpracovat
@@ -83,7 +83,7 @@ intake-done-prepared = Zpracováno { $docs ->
     [many] { $docs } dokumentu
    *[other] { $docs } dokumentů
 } ({ $pages } s.), všechny dobře čitelné. Chybějící podklady: { $gaps }, ukážou se v detailu pacienta.
-intake-done-listed = Dokumenty jsou nahrané. Maketa zpracovává jen připravené dokumenty ukázkového pacienta, tento záznam zůstane bez extrakce.
+intake-done-unprepared = Seznam výše ukazuje, co se z dokumentů uložilo. Připravená data ukázkového pacienta k nim nejsou, záznam tedy nemá předem připravenou extrakci.
 intake-add = Přidat do databáze
 intake-saving = Ukládám…
 intake-added = Pacient { $id } přidán do databáze

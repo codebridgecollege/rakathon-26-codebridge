@@ -95,7 +95,8 @@ const FULL_PULL_MS = 24 * 3600 * 1000;
 type DocImport = { imported: number; superseded: number; skipped: number; declined: number; more: boolean };
 // Binaries read per import call: a large record is taken over in several clicks, each in a request's time and memory.
 const DOCS_PER_IMPORT = 10;
-// What storeFile keeps as content (fileKind): a PDF, or a JPEG or PNG photo of a page.
+// What the import takes from the NIS: the types the pipeline reads as a page (a PDF, a JPEG or PNG photo). storeFile
+// still judges the bytes: one that is not what its type says is stored but not read (unread_reason 'format').
 const DOC_TYPES: Record<string, string> = { "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png" };
 
 // A reference relative to this NIS ("Type/id") or absolute within it, without its version; anything else is null.
@@ -211,7 +212,7 @@ async function withdrawNisDocuments(c: Context<AppEnv>, caseId: string, system: 
   const rows = (
     await orgQuery(
       c,
-      `SELECT n.nis_resource, n.nis_version, n.document_id, d.lifecycle, d.state, (d.original_r2_key IS NOT NULL) AS kept, n.auto_withdrawn, n.created_by_import
+      `SELECT n.nis_resource, n.nis_version, n.document_id, d.lifecycle, d.state, (d.original_r2_key IS NOT NULL AND d.unread_reason IS NULL) AS kept, n.auto_withdrawn, n.created_by_import
          FROM nis_documents n JOIN documents d ON d.org_id = n.org_id AND d.id = n.document_id
         WHERE n.org_id = ?org AND n.case_id = ?1 AND n.nis_system = ?2 AND d.lifecycle = 'current'`,
       caseId,
@@ -254,8 +255,8 @@ async function withdrawNisDocuments(c: Context<AppEnv>, caseId: string, system: 
  *   document was withdrawn as another patient's, or deleted from the case.
  * - A superseded or entered-in-error DocumentReference is not taken over.
  * - A document that replaces another (relatesTo replaces), or a newer version of the same DocumentReference, makes the
- *   older document "superseded" by it, only when the new one's content is kept (a replacement nothing can read must not
- *   push out one the case can) and the old one is current and not prepared (a prepared fixture's data is not rebuilt).
+ *   older document "superseded" by it, only when the new one's content is kept and readable (a replacement nothing can
+ *   read, listed only or stored but not read, must not push out one the case can) and the old one is current and not prepared (a prepared fixture's data is not rebuilt).
  */
 async function importNisDocuments(c: Context<AppEnv>, caseId: string, system: string, nis: NisClient, u: UploadCtx, breakGlass: string | null, list: NisDocument[]): Promise<DocImport> {
   const v = c.var.viewer;
@@ -264,7 +265,7 @@ async function importNisDocuments(c: Context<AppEnv>, caseId: string, system: st
     (
       await orgQuery(
         c,
-        `SELECT n.nis_resource, n.nis_version, n.document_id, d.lifecycle, d.state, (d.original_r2_key IS NOT NULL) AS kept, n.auto_withdrawn
+        `SELECT n.nis_resource, n.nis_version, n.document_id, d.lifecycle, d.state, (d.original_r2_key IS NOT NULL AND d.unread_reason IS NULL) AS kept, n.auto_withdrawn
            FROM nis_documents n LEFT JOIN documents d ON d.org_id = n.org_id AND d.id = n.document_id
           WHERE n.org_id = ?org AND n.case_id = ?1 AND n.nis_system = ?2`,
         caseId,

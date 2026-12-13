@@ -156,7 +156,8 @@ async function send(f) {
       let d = null;
       try { d = await r.json(); } catch (e) { d = null; }
       f.sent = true; f.file = null;
-      if (r.ok && d && d.data) { f.stored = !!d.data.content_stored; f.unread = d.data.unread_reason || null; }
+      /* An answer that does not say what was kept is not taken as stored. */
+      if (r.ok && d && d.data && typeof d.data.content_stored === "boolean") { f.stored = d.data.content_stored; f.unread = d.data.unread_reason || null; }
       else f.refused = (d && d.error && d.error.message_cs) || "Server soubor nepřijal.";
       return show();
     }

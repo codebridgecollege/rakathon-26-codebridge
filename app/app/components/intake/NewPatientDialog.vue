@@ -218,7 +218,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onEscape));
           <p class="small" style="margin:0">{{ $t("intake-pseudonymization-note") }}</p>
           <template v-if="s.done">
             <p class="small" style="margin:0" role="status">
-              <b>{{ $t("intake-done") }}</b> {{ s.prepared && s.hint ? $t("intake-done-prepared", { docs: s.hint.demo.uploads.length, pages: s.hint.demo.pages, gaps: s.hint.demo.gaps }) : $t("intake-done-listed") }}
+              <b>{{ $t("intake-done") }}</b> {{ s.prepared && s.hint ? $t("intake-done-prepared", { docs: s.hint.demo.uploads.length, pages: s.hint.demo.pages, gaps: s.hint.demo.gaps }) : $t("intake-done-unprepared") }}
             </p>
             <div class="row" style="justify-content:flex-end">
               <button class="btn primary" :disabled="s.busy" @click="s.complete()">{{ s.busy ? $t("intake-saving") : $t("intake-add") }}</button>

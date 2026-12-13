@@ -73,7 +73,7 @@ intake-fhir-bad-json = Import sa nepodaril: údaje nie sú platný JSON.
 ## Step 2: documents
 
 intake-docs-zone-title = Presuňte dokumenty sem
-intake-docs-zone-hint = alebo kliknite a vyberte (PDF, DOC/DOCX, XLS/XLSX, ODT alebo ZIP, najviac 20 MB)
+intake-docs-zone-hint = alebo kliknite a vyberte (PDF, fotografie, Word .docx; iné formáty sa uložia, ale asistent ich nečíta)
 intake-already-uploaded = Už nahrané: { $names }
 intake-back = Späť
 intake-process = Spracovať
@@ -99,7 +99,7 @@ intake-done-prepared = { $docs ->
     [many] Spracovaného { $docs } dokumentu
    *[other] Spracovaných { $docs } dokumentov
 } ({ $pages } s.), všetky dobre čitateľné. Chýbajúce podklady: { $gaps }, zobrazia sa v detaile pacienta.
-intake-done-listed = Dokumenty sú nahrané. Ukážka spracúva len pripravené dokumenty ukážkového pacienta, tento záznam zostane bez extrakcie.
+intake-done-unprepared = Zoznam vyššie ukazuje, čo sa z dokumentov uložilo. Pripravené dáta ukážkového pacienta k nim nie sú, záznam teda nemá vopred pripravenú extrakciu.
 intake-add = Pridať do databázy
 intake-saving = Ukladám…
 intake-added = Pacient { $id } pridaný do databázy

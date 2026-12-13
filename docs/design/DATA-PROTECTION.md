@@ -337,7 +337,10 @@ OpenID Connect (OIDC, the standard login protocol); design and details in
   data than before (any format, up to the Cloudflare request limit of
   100 MB, which the route also enforces), in a database every demo user
   can read; an unread file is still stored as uploaded, metadata and all
-  (a photo's EXIF location, an Office file's author). The access log
+  (a photo's EXIF location, an Office file's author). Any demo account
+  can also put up to 40 files of up to 100 MB each into one case, with
+  the upload rate limit (`RL_UPLOAD`) as the only brake: a cost and abuse
+  exposure that reset-demo clears. The access log
   records the upload (size and the start of the hash, never the name) and
   every download of an original. The file still travels to the Worker,
   and its name is kept, which may name a patient (display data only,

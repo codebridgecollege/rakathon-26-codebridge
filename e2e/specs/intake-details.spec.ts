@@ -26,7 +26,7 @@ test("a file that is not the demo patient's is listed and the record stays witho
   await expect(dlg.getByRole("button", { name: "Zpracovat" })).toBeDisabled();
   await chooseFiles(page, dropZone(dlg), [syntheticFile("zprava.pdf")]);
   await dlg.getByRole("button", { name: "Zpracovat" }).click();
-  await expect(dlg.getByText(/^Hotovo\. Dokumenty jsou nahrané\. Maketa zpracovává jen připravené dokumenty ukázkového pacienta/)).toBeVisible();
+  await expect(dlg.getByText(/^Hotovo\. Seznam výše ukazuje, co se z dokumentů uložilo\. Připravená data ukázkového pacienta k nim nejsou/)).toBeVisible();
   await dlg.getByRole("button", { name: "Přidat do databáze" }).click();
   await expect(page.getByText(/^Pacient NO-\d{3} přidán do databáze$/)).toBeVisible();
   await expect(dlg).toBeHidden();

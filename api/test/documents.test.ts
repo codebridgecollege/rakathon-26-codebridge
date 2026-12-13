@@ -10,7 +10,7 @@ import { fileKind, imageType, isDocx, uploadPolicy } from "../src/domain/documen
 import { FAKE_NAME, loadFixture } from "./data";
 import { sweep } from "../src/scheduled";
 import { cacheKey, cacheScope } from "../src/services/model-cache";
-import { deleteDocumentObjects } from "../src/routes/documents";
+import { attachmentOf, deleteDocumentObjects } from "../src/routes/documents";
 
 type Body = { data?: Record<string, any>; data_epoch?: number; state?: Record<string, any>; error?: { code: string; message_cs: string } };
 
@@ -278,7 +278,7 @@ describe("an org that keeps content stores every file, and says which it does no
     const o = await original(d.id);
     expect(o.status).toBe(200);
     expect(new Uint8Array(await o.arrayBuffer())).toEqual(DOC);
-    expect(o.headers.get("content-disposition")).toBe(`attachment; filename*=UTF-8''${encodeURIComponent("propousteci zprava.DOC")}`);
+    expect(o.headers.get("content-disposition")).toBe(`attachment; filename="propousteci zprava.DOC"; filename*=UTF-8''propousteci%20zprava.DOC`);
     expect([o.headers.get("content-type"), o.headers.get("content-security-policy"), o.headers.get("x-content-type-options")]).toEqual(["application/msword", "sandbox", "nosniff"]);
     const dl = (await log()).filter((l) => l.action === "document.original");
     expect(dl.map((l) => l.what_cs)).toEqual(["stáhl(a) původní soubor dokumentu (1 kB)"]);
@@ -286,6 +286,11 @@ describe("an org that keeps content stores every file, and says which it does no
     // The same bytes again are the document already there.
     const again = await upload("NO-A", DOC, "kopie.doc", "d2p1", {}, on());
     expect([again.status, again.body.data!.document.id]).toEqual([200, d.id]);
+  });
+
+  it("names a download safely: an ASCII fallback and RFC 8187 encoding of quotes, brackets and diacritics", () => {
+    expect(attachmentOf('zpráva "a" (2).pdf')).toBe(`attachment; filename="zpr_va _a_ (2).pdf"; filename*=UTF-8''zpr%C3%A1va%20%22a%22%20%282%29.pdf`);
+    expect(attachmentOf("it's!*.doc")).toBe(`attachment; filename="it's!*.doc"; filename*=UTF-8''it%27s%21%2A.doc`);
   });
 
   it("never stores a type a browser would run, and refuses the original to a doctor outside the team and for a listed file", async () => {

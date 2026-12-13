@@ -159,6 +159,14 @@ export async function receiveUpload(c: Context<AppEnv>, id: string, u: UploadCtx
   return storeFile(c, id, u, breakGlass, via, { bytes, declared, name, contentType });
 }
 
+// A download header for a stored name: an ASCII fallback (anything else as "_", no quote or backslash) and the RFC 8187
+// UTF-8 form, which encodeURIComponent leaves short of (it keeps ' ( ) * ! as they are; "zprava (2).pdf" is common).
+export const attachmentOf = (name: string) => {
+  const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  const utf8 = encodeURIComponent(name).replace(/['()*!]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
+};
+
 /**
  * Streams a request body of a known length to R2 and hashes it on the way, so a file over UPLOAD_MAX_BYTES is stored
  * without being held in the Worker's memory. R2 needs the length up front: FixedLengthStream gives it, and fails the
@@ -185,8 +193,12 @@ async function streamToR2(bucket: R2Bucket, key: string, body: ReadableStream<Ui
   const piped = body.pipeThrough(tap).pipeTo(fixed.writable);
   const [put, pipe] = await Promise.allSettled([bucket.put(key, fixed.readable, { httpMetadata: { contentType } }), piped]);
   if (put.status === "rejected" || pipe.status === "rejected") {
+    // A body shorter or longer than declared is the client's fault (400, final); anything else (R2 failing) is the
+    // server's, so the caller may try again (a 5xx, which the phone page retries).
+    const short = pipe.status === "rejected" || Number(digest.bytesWritten) !== length;
     await hash.abort().catch(() => {});
-    throw E.badRequest();
+    if (short) throw E.badRequest();
+    throw put.status === "rejected" ? put.reason : new Error("r2_put_failed");
   }
   return hex(await digest.digest);
 }
@@ -342,7 +354,7 @@ export const documents = new Hono<AppEnv>()
     return c.body(o.body, 200, {
       "Content-Type": o.httpMetadata?.contentType || "application/octet-stream",
       "Content-Length": String(o.size),
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(d.file_name)}`,
+      "Content-Disposition": attachmentOf(d.file_name),
       "Content-Security-Policy": "sandbox",
     });
   })

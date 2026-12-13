@@ -281,7 +281,7 @@ patient-state-tt = Temp
 patient-state-ps = PS (ECOG)
 patient-state-exam-undated = date not stated
 
-## "+ Upload document" (a demonstration dialog: it stores nothing)
+## "+ Upload document" (the case's upload list in a dialog)
 
 patient-upload-title = Upload document
 patient-upload-heading = Upload document · { $id }

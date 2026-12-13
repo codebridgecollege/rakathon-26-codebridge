@@ -72,7 +72,7 @@ intake-fhir-bad-json = Import failed: the data are not valid JSON.
 ## Step 2: documents
 
 intake-docs-zone-title = Drag documents here
-intake-docs-zone-hint = or click to choose (PDF, DOC/DOCX, XLS/XLSX, ODT or ZIP, up to 20 MB)
+intake-docs-zone-hint = or click to choose (PDF, photos, Word .docx; other formats are stored but the assistant does not read them)
 intake-already-uploaded = Already uploaded: { $names }
 intake-back = Back
 intake-process = Process
@@ -96,7 +96,7 @@ intake-done-prepared = Processed { $docs ->
     [one] { $docs } document
    *[other] { $docs } documents
 } ({ $pages } p.), all readable. Missing documents: { $gaps }, shown in the patient detail.
-intake-done-listed = The documents are uploaded. The demo processes only the prepared documents of the demo patient; this record stays without extraction.
+intake-done-unprepared = The list above shows what was stored of the documents. There is no prepared data of the demo patient for them, so the record has no prepared extraction.
 intake-add = Add to database
 intake-saving = Saving…
 intake-added = Patient { $id } added to the database

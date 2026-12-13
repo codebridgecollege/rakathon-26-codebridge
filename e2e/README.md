@@ -185,7 +185,7 @@ Screens and features from `docs/design/PRODUCT.md` against the spec files in `sp
 | S-6, F-32 Tasks | drafts after approval, confirm and dismiss (doctor only), coordinator's read-only view, digest e-mail, done toggle and reopen across reload | `tasks` |
 | F-02 Case intake | required fields and format check, FHIR sample (consent never imported), S02 seven PDFs, processing stages, Přidat do databáze, new patient opens with documents and the CEA trend, discard on close, Escape and Zpět, a non-demo file, dropped files, a route change, the administrator's note | `new-patient`, `intake-details` |
 | F-04 Wrong patient and duplicates | duplicate birth number warning, link to the existing patient, "Přesto vytvořit nový záznam"; a document of another patient gets an identity warning on upload | `new-patient`, `uploads` |
-| F-34 Extra documents | upload in Projednání listed as Nahráno, kept across reload, removed; no upload zone for the administrator | `uploads` |
+| F-34 Extra documents | upload in Projednání with the chip of what the server kept ("Nahráno", "Uloženo, nepřečteno"), kept across reload, removed; no upload zone for the administrator | `uploads` |
 | Phone upload (`docs/design/PHONE-UPLOAD.md`) | QR dialog, validity text, token never shown, phone page in a second context, file arrives on the desktop, Hotovo ends the link; a phone file into the intake | `uploads`, `intake-details` |
 | S-8, F-39 Staff | doctor reads only; coordinator adds (appears in the picker, survives reload), renames, removes | `staff-admin` |
 | S-7 Administrace | visible to the administrator only, access log with the doctor's earlier case view, demo reset from the UI | `staff-admin` |

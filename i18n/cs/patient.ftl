@@ -258,7 +258,7 @@ patient-state-tt = TT
 patient-state-ps = PS (ECOG)
 patient-state-exam-undated = datum neuvedeno
 
-## "+ Nahrát dokument" (a demonstration dialog: it stores nothing)
+## "+ Nahrát dokument" (the case's upload list in a dialog)
 
 patient-upload-title = Nahrát dokument
 patient-upload-heading = Nahrát dokument · { $id }
