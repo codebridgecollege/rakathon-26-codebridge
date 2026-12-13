@@ -60,7 +60,7 @@ describe("NewPatientDialog", () => {
     ]);
     expect((dlg.querySelector("#nf0") as HTMLInputElement).autocomplete).toBe("off");
     expect((dlg.querySelector("#nf4") as HTMLInputElement).autocomplete).toBe("name");
-    expect(dlg.querySelector("#nfg")!.closest("label")!.textContent!.trim()).toBe("Souhlasím, aby FNO použila uvedené osobní údaje ke zpracování požadavku, dle GDPR. *");
+    expect(dlg.querySelector("#nfg")!.closest("label")!.textContent!.trim()).toBe("Souhlasím se zpracováním uvedených osobních údajů v systému GLIDE za účelem vyřízení požadavku v souladu s GDPR. *");
     // Focus moved into the dialog.
     expect(document.activeElement).toBe(dlg);
   });
