@@ -8,7 +8,7 @@ import { useWorkflowStore } from "../../stores/workflow";
 import { useStaffStore } from "../../stores/staff";
 
 // The example internal address of a case; nothing is sent in the demo.
-const CASE_LINK = "https://mdt.fno.local/pripad/";
+const CASE_LINK = "https://mdt.glide.example/pripad/";
 type MailWire = { kind?: string; case_id?: string; n?: number; when?: string };
 
 const c = usePatient();

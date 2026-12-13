@@ -79,7 +79,7 @@ patients-filter-all = (All)
 patients-filter-done = Done
 patients-verify-identity = verify identity
 patients-synthetic = synthetic patient
-patients-synthetic-tooltip = Fictional patient created by the CodeBridge team (own synthetic documentation), not from FNO data
+patients-synthetic-tooltip = Fictional patient with synthetic documentation.
 patients-rc-missing = Birth number not stated in the available documentation
 patients-age-computed = calculated from the date of birth
 patients-book = Schedule
@@ -331,7 +331,7 @@ admin-edit-reverted = reverted to the original
 admin-edit-orig = Originally:
 admin-edit-new = New:
 admin-edits-none = No edits yet. An entry appears when a doctor corrects a value with the pencil ✎ in a patient's case.
-admin-footer = Here the administrator role only previews the log; in a real application the administrator would have no access to the clinical content of cases. In a real application the log would be on the hospital's server, immutable, and kept as long as FNO's rules require.
+admin-footer = Here the administrator role only previews the log; in a real application the administrator would have no access to the clinical content of cases. In a real application the log would be on the hospital's server, immutable, and kept as long as hospital policy requires.
 
 ## Team settings (Administrace) and the patient list's MDT name
 

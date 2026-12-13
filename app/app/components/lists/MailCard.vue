@@ -7,8 +7,8 @@ import { useWorkflowStore } from "../../stores/workflow";
 import { useStaffStore } from "../../stores/staff";
 
 // The example internal address of the app; nothing is sent in the demo.
-const APP_LINK = "https://mdt.fno.local/ulohy";
-const CASE_LINK = "https://mdt.fno.local/pripad/";
+const APP_LINK = "https://mdt.glide.example/ulohy";
+const CASE_LINK = "https://mdt.glide.example/pripad/";
 
 type MailWire = { kind?: string; to?: string | null; by?: string; when?: string; n?: number; case_id?: string };
 
