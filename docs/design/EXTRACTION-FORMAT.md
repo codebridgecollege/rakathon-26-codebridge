@@ -588,7 +588,54 @@ ukončení:". One line per event:
   site its words name.
 
 A planned or requested fact never shares a line with what was done. Anything
-else stands on its own line. Labels keep the documents' status:
+else stands on its own line.
+
+Each visit's report restates the history (the surgery, its histology, the
+metastases found earlier), and each restatement is a fact of its own, with its
+own ID for a doctor's confirmation. The facts stay apart; the views show one
+line per event, resting on the facts of every report that states it, so the
+line's sources list each of those reports. Two facts state the same event when
+they agree on:
+- kind, side (done and documented are one side; planned, requested and
+  stopped are each their own), negation flag and subject;
+- a date: an undated statement is never merged, since two undated
+  colonoscopies or two plans "za 3 měsíce" from different visits are two;
+- negation and suspicion in their words ("bez ložisek" is not "ložiska",
+  "podezření na adenokarcinom" is not "adenokarcinom"), and the body side
+  (vpravo, levý, oboustranně; the backing check's `sidesIn`);
+- numbers, abbreviations ("CT", "CEA", "pT") and drug names: one statement may
+  give fewer ("50 Gy" next to "50 Gy / 25 frakcí"), never a different one, so
+  "kontrola s CT" and "kontrola s CEA" stay two lines;
+- what identifies the event, where both give it: specimen, metastasis site and
+  status, exam region and modality, procedure region, radiotherapy target,
+  diagnosis code and status, and a treatment line's number (two reports that
+  number the line differently, or one that does not, stay apart).
+
+Then, for a fact dated to the day: the same key (for every kind but a decision
+or a visit, whose key many events share), or words of which the shorter
+statement shares at least two and at least three in four (a decision is
+compared by its text, without the name of the board). For a fact dated to a
+month or a year, where two exams of that month look alike, only the same words
+(ignoring case and spacing) are one event. Statements of one event at
+different precisions ("7.12.2023" in the operation report, "12/2023" in a later
+visit) are not merged.
+
+A fact joins an event only when it matches every fact already in it. The line
+is worded from the statement that says the most (words, numbers,
+abbreviations). Another statement is left out of the wording only when its
+words are the same, word for word (ignoring case and spacing). Every other
+statement follows on the line: an excerpt ("ložiska v játrech" next to
+"ložiska v játrech neprokazuje", the opposite finding) and words in another
+order ("pT1 N3" next to "pT3 N1"), so a merge never hides what a report says
+and a difference between the reports stays in view.
+
+A line's ID follows all its facts (keys.ts `viewLineId`), so each further
+report that restates an event gives its line a new ID: a doctor's edit saved
+on that line then shows in the "potvrzeno dříve, v novém zpracování chybí"
+list, where it can be read and reverted. A line ID that stays stable as
+reports are added is not built.
+
+Labels keep the documents' status:
 - a recorded negative whose words hold no negation reads "(negativní nález)",
   the view's own label;
 - a suspected metastasis reads "suspektní metastáza: <site>";
