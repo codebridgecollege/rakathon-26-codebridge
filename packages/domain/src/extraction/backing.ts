@@ -142,7 +142,8 @@ const SIDES: [string, RegExp][] = [
   ["both", new RegExp(`${NOT_LETTER_BEFORE}(oboustrann\\p{L}*|bilaterál\\p{L}*)${NOT_LETTER_AFTER}`, "iu")],
 ];
 
-const sidesIn = (text: string) => new Set(SIDES.filter(([, re]) => re.test(text)).map(([s]) => s));
+/** The body sides a text names ("vpravo", "levá", "oboustranně"), on the accented forms, so "právě" names none. */
+export const sidesIn = (text: string) => new Set(SIDES.filter(([, re]) => re.test(text)).map(([s]) => s));
 
 /** What in `text` its evidence does not back, one entry per kind of problem, in a fixed order. */
 export function backingProblems(text: string, evidence: Evidence): BackingProblem[] {

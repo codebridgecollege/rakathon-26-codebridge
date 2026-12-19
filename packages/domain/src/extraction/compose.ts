@@ -9,8 +9,8 @@
 //
 // The case merge (stream B's ProcessCaseWorkflow, through withCaseRulesAndViews) calls it after applyCaseRules and before
 // storeRun, which validates every line.
-import { negationCues } from "./backing";
-import { baseKey, dateSeg, viewLineId } from "./keys";
+import { negationCues, sidesIn } from "./backing";
+import { baseKey, dateSeg, normText, viewLineId } from "./keys";
 import { applyCaseRules, supersededFacts, writtenSort } from "./rules";
 import type { ComposedViews, ExtractionRun, Fact, FactStatus, ViewCategory, ViewLine } from "./types";
 
@@ -199,19 +199,10 @@ const eventText = (f: Fact) => (f.kind === "decision" ? f.value.text : ownWords(
 /** What a fact's status says for the view: done and documented are one side, anything else its own. */
 const side = (f: Fact) => (f.status === "done" || f.status === "documented" ? "done" : f.status);
 
-// The body sides a statement names, folded: "vpravo", "pravý", "pravostranná", "l. dx." are the right side.
-// Whole words only, so "sinusový" or "levetiracetam" name no side.
-const SIDES: [RegExp, string][] = [
-  [/^(vpravo|prav(a|e|y|o|ou|eho|em|emu|ym|ych|ymi)|pravostrann\p{L}*|dx|dext(er|ra|rum))$/u, "right"],
-  [/^(vlevo|lev(a|e|y|o|ou|eho|em|emu|ym|ych|ymi)|levostrann\p{L}*|sin|sinist(er|ra|rum))$/u, "left"],
-  [/^(oboustrann\p{L}*|bilateral\p{L}*)$/u, "both"],
-];
+/** The body sides a fact names, in its words and in its specimen, region, site or target (backing.ts sidesIn). */
 function sidesOf(f: Fact): Set<string> {
   const v = f.value as unknown as Record<string, unknown>;
-  const text = [eventText(f), v.specimen, v.region, v.site, v.target].filter((x) => typeof x === "string").join(" ");
-  const out = new Set<string>();
-  for (const w of fold(text).split(/[^\p{L}]+/u)) for (const [re, name] of SIDES) if (re.test(w)) out.add(name);
-  return out;
+  return sidesIn([eventText(f), v.specimen, v.region, v.site, v.target].filter((x) => typeof x === "string").join(" "));
 }
 
 /**
@@ -224,8 +215,9 @@ function sidesOf(f: Fact): Set<string> {
  *   another;
  * - what identifies the event where both give it (differ).
  * Then, dated to the day: the same key, or words of which the shorter statement shares at least two and three in four.
- * Dated to a month or a year, two events of that month look alike, so the shorter statement must be all in the longer.
- * A difference between the reports stays visible as two lines.
+ * Dated to a month or a year, two exams of that month look alike ("plicní metastázy" and "plicní metastázy, nově
+ * metastázy v játrech"), so only the same words are one event. The line shows every statement whose words differ
+ * (eventWords), so a merge never hides what one report says.
  */
 function sameEvent(a: Fact, b: Fact): boolean {
   if (a.kind !== b.kind || side(a) !== side(b) || a.negated !== b.negated || a.subject !== b.subject) return false;
@@ -240,13 +232,14 @@ function sameEvent(a: Fact, b: Fact): boolean {
   const sb = sidesOf(b);
   if (sa.size && sb.size && !(subset(sa, sb) && subset(sb, sa))) return false;
   const day = a.date.precision === "day" || a.date.precision === "minute";
-  if (day && BY_KEY.has(a.kind) && baseKey(a.key) === baseKey(b.key)) return true;
+  if (!day) return normText(wa) === normText(wb);
+  if (BY_KEY.has(a.kind) && baseKey(a.key) === baseKey(b.key)) return true;
   const ta = stems(wa);
   const tb = stems(wb);
   const shorter = Math.min(ta.size, tb.size);
   // At least two words in common: one shared stem ("adeno" in "tubulární adenom" and "adenokarcinom") is chance.
   const shared = [...ta].filter((x) => tb.has(x)).length;
-  return shorter >= 2 && shared >= 2 && shared / shorter >= (day ? 0.75 : 1);
+  return shorter >= 2 && shared >= 2 && shared / shorter >= 0.75;
 }
 
 /** Whether what identifies the event (specimen, site, region, modality, target, code, line) differs where both give it. */
@@ -291,19 +284,17 @@ function repeats(own: readonly Fact[]): Map<string, Fact[]> {
 }
 
 /**
- * An event in words: its lead's, then each repeat's words that add anything the words before do not say (a word, a
- * number, a grade or an abbreviation: "pT3 N1" next to "adenokarcinom"), so no report's detail is lost by showing one
- * line.
+ * An event in words: its lead's, then each repeat whose words are not already there as written (normalised for case
+ * and spacing). Only a literal restatement or excerpt is left out: words in another order ("pT1 N3" next to "pT3 N1",
+ * "20 mm, dříve 12 mm" next to "12 mm, dříve 20 mm") are another statement, and the line shows both, so a difference
+ * between the reports stays on the line for the doctor to see.
  */
 function eventWords(members: readonly Fact[]): string[] {
   const out = [factWords(members[0]!)];
-  const known = said(out[0]!);
   for (const f of members.slice(1)) {
     const words = factWords(f);
-    const w = said(words);
-    if (subset(w, known)) continue;
-    out.push(words);
-    for (const x of w) known.add(x);
+    const shown = normText(out.join(" \u0000 "));
+    if (!shown.includes(normText(words))) out.push(words);
   }
   return out;
 }

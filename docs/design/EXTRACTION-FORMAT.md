@@ -602,7 +602,7 @@ they agree on:
   colonoscopies or two plans "za 3 měsíce" from different visits are two;
 - negation and suspicion in their words ("bez ložisek" is not "ložiska",
   "podezření na adenokarcinom" is not "adenokarcinom"), and the body side
-  (vpravo, levý, l. dx., oboustranně);
+  (vpravo, levý, oboustranně; the backing check's `sidesIn`);
 - numbers, abbreviations ("CT", "CEA", "pT") and drug names: one statement may
   give fewer ("50 Gy" next to "50 Gy / 25 frakcí"), never a different one, so
   "kontrola s CT" and "kontrola s CEA" stay two lines;
@@ -615,14 +615,18 @@ Then, for a fact dated to the day: the same key (for every kind but a decision
 or a visit, whose key many events share), or words of which the shorter
 statement shares at least two and at least three in four (a decision is
 compared by its text, without the name of the board). For a fact dated to a
-month or a year, where two events of that month look alike, every word of the
-shorter statement must be in the longer.
+month or a year, where two exams of that month look alike, only the same words
+(ignoring case and spacing) are one event. Statements of one event at
+different precisions ("7.12.2023" in the operation report, "12/2023" in a later
+visit) are not merged.
 
 A fact joins an event only when it matches every fact already in it. The line
 is worded from the statement that says the most (words, numbers,
-abbreviations); another statement's words follow when they add anything, a
-word, a number or a grade, so no report's detail is lost. A difference between
-the reports keeps them on two lines, so it stays visible.
+abbreviations). Another statement is left out of the wording only when its
+words already stand there as written (a literal restatement or an excerpt);
+words in another order ("pT1 N3" next to "pT3 N1", "20 mm, dříve 12 mm" next
+to "12 mm, dříve 20 mm") follow on the line, so a merge never hides what a
+report says and a difference between the reports stays in view.
 
 A line's ID follows all its facts (keys.ts `viewLineId`), so each further
 report that restates an event gives its line a new ID: a doctor's edit saved

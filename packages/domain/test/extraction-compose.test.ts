@@ -325,4 +325,32 @@ describe("composeViews, repeats of one event", () => {
     const dx = (n: number) => fact("diagnosis", { text: "adenokarcinom colon ascendens", disease_status: "confirmed_histology", primary: true }, { date: m, key: `dx${n}` });
     expect(composeViews({ facts: [dx(1), dx(2)] }).timeline).toHaveLength(1);
   });
+
+  // The cases of the second review: a merge never hides a statement whose words are only rearranged.
+  it("shows both reports when their words are the same but say something else", () => {
+    const d = date("3.4.2025");
+    const words = (l: { title: string | null; text: string }) => `${l.title} | ${l.text}`;
+    const t31 = fact("histology", { specimen: "resekát", result_text: "adenokarcinom, pT3 N1", tumour_type: null, grade: null }, { date: d, key: "histology|resekat|2025-04-03" });
+    const t13 = fact("histology", { specimen: "resekát", result_text: "adenokarcinom, pT1 N3", tumour_type: null, grade: null }, { date: d, key: "histology|resekat|2025-04-03#2" });
+    expect(composeViews({ facts: [t31, t13] }).timeline!.map(words)).toEqual(["adenokarcinom, pT3 N1 | adenokarcinom, pT1 N3"]);
+    const key = "imaging|ct|hrudnik|2025-04-03";
+    const smaller = fact("imaging", { modality: "CT", region: "hrudník", finding_text: "ložisko v plíci 12 mm, dříve 20 mm", response: null }, { date: d, status: "done", key });
+    const larger = fact("imaging", { modality: "CT", region: "hrudník", finding_text: "ložisko v plíci 20 mm, dříve 12 mm", response: null }, { date: d, status: "done", key: `${key}#2` });
+    expect(composeViews({ facts: [smaller, larger] }).timeline!.map(words)).toEqual(["CT hrudník: ložisko v plíci 12 mm, dříve 20 mm | CT hrudník: ložisko v plíci 20 mm, dříve 12 mm"]);
+    const bkey = "imaging|ct|bricho|2025-04-03";
+    const liver = fact("imaging", { modality: "CT", region: "břicho", finding_text: "ložiska v játrech, bez ložisek v plicích", response: null }, { date: d, status: "done", key: bkey });
+    const lungs = fact("imaging", { modality: "CT", region: "břicho", finding_text: "ložiska v plicích, bez ložisek v játrech", response: null }, { date: d, status: "done", key: `${bkey}#2` });
+    expect(composeViews({ facts: [liver, lungs] }).timeline![0]!.text).toBe("CT břicho: ložiska v plicích, bez ložisek v játrech");
+  });
+
+  it("keeps month-dated statements apart unless their words are the same, and reads no side in \"právě\"", () => {
+    const m = date("03/2024");
+    const lungs = fact("imaging", { modality: "CT", region: "hrudník", finding_text: "plicní metastázy", response: null }, { date: m, status: "done", key: "imaging|ct|hrudnik|2024-03" });
+    const more = fact("imaging", { modality: "CT", region: "hrudník", finding_text: "plicní metastázy, nově metastázy v játrech", response: null }, { date: m, status: "done", key: "imaging|ct|hrudnik|2024-03#2" });
+    expect(composeViews({ facts: [lungs, more] }).timeline).toHaveLength(2);
+    const d = date("3.4.2025");
+    const a = fact("plan", { what: "kontrolní CT plic vlevo", when_as_written: null }, { date: d, status: "planned", key: "p1" });
+    const b = fact("plan", { what: "kontrolní CT plic vlevo, právě objednáno", when_as_written: null }, { date: d, status: "planned", key: "p2" });
+    expect(composeViews({ facts: [a, b] }).timeline).toHaveLength(1);
+  });
 });
