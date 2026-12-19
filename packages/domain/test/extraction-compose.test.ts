@@ -201,3 +201,77 @@ describe("composeViews", () => {
     expect(onExam.find((l) => l.facts.includes(ct.id))!.note).toBeNull();
   });
 });
+
+describe("composeViews, repeats of one event", () => {
+  const visit = (n: number): DocumentSource => ({ ...source, id: `s${n}`, part: `D1/p${n}`, reported_as: n === 1 ? "original" : "cited" });
+  /** A run whose facts each come from another visit's report, with keys left to the validator's own check of lines. */
+  const validLines = (facts: Fact[]) => {
+    const run = runOf(facts);
+    run.sources = [source, visit(1), visit(2), visit(3)];
+    run.facts = run.facts.map((f) => ({ ...f, key: "" }));
+    run.views = composeViews(run);
+    return validateRun(run).issues.filter((i) => i.path.startsWith("/views"));
+  };
+
+  it("shows a surgery and its histology that three visits restate as one line, resting on every visit's fact", () => {
+    const d = date("7.12.2023");
+    const first = fact("procedure", { name: "laparoskopická pravostranná hemikolektomie s lymfadenektomií", region: null, text: null }, { date: d, status: "done", sources: ["s1"] });
+    const second = fact("procedure", { name: "pravostranná hemikolektomie s lymfadenektomií, anastomóza", region: null, text: null }, { date: d, status: "done", sources: ["s2"] });
+    const third = fact("procedure", { name: "pravostranná hemikolektomie", region: null, text: null }, { date: d, status: "documented", sources: ["s3"] });
+    const h1 = fact("histology", { specimen: "hemikolektomie", result_text: "adenokarcinom", tumour_type: null, grade: "G2" }, { date: d, key: "histology|hemikolektomie|2023-12-07", sources: ["s1"] });
+    const h2 = fact("histology", { specimen: "hemikolektomie", result_text: "adenokarcinom", tumour_type: null, grade: "G2" }, { date: d, key: "histology|hemikolektomie|2023-12-07#2", sources: ["s2"] });
+    const facts = [third, h2, second, h1, first];
+    const lines = composeViews({ facts }).timeline!;
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.facts.sort()).toEqual(facts.map((f) => f.id).sort());
+    // The fullest statement leads; another report's words follow only where they add something ("anastomóza").
+    expect(lines[0]!.title).toBe("laparoskopická pravostranná hemikolektomie s lymfadenektomií");
+    expect(lines[0]!.text).toBe("pravostranná hemikolektomie s lymfadenektomií, anastomóza; histologie: adenokarcinom, G2");
+    expect(validLines(facts)).toEqual([]);
+  });
+
+  it("keeps a treatment line two visits restate as one step, not as a dose change", () => {
+    const a = therapy("FOLFOX", "1.2.2025", { key: "systemic_therapy|folfox|line:none|start:1.2.2025", sources: ["s1"] });
+    const b = therapy("FOLFOX", "1.2.2025", { key: "systemic_therapy|folfox|line:none|start:1.2.2025#2", sources: ["s2"] });
+    const lines = composeViews({ facts: [a, b] }).onco_lines!;
+    expect(lines.map((l) => [l.text, l.facts.length])).toEqual([["FOLFOX, od 1.2.2025", 2]]);
+  });
+
+  it("keeps apart what differs between reports: site, dose, side, negation and the undated decisions of one body", () => {
+    const d = date("3.4.2025");
+    const chest = fact("imaging", { modality: "CT", region: "hrudník", finding_text: "bez ložiskových změn", response: null }, { date: d, status: "done" });
+    const belly = fact("imaging", { modality: "CT", region: "břicho", finding_text: "bez ložiskových změn", response: null }, { date: d, status: "done" });
+    expect(composeViews({ facts: [chest, belly] }).timeline).toHaveLength(2);
+    const rt50 = fact("radiotherapy", { target: "pánev", dose: "50 Gy", fractions: "25 frakcí", text: null }, { date: d, status: "done" });
+    const rt45 = fact("radiotherapy", { target: "pánev", dose: "45 Gy", fractions: "25 frakcí", text: null }, { date: d, status: "done" });
+    expect(composeViews({ facts: [rt50, rt45] }).timeline).toHaveLength(2);
+    const done = fact("procedure", { name: "kolonoskopie s biopsií", region: null, text: null }, { date: d, status: "done" });
+    const planned = fact("procedure", { name: "kolonoskopie s biopsií", region: null, text: null }, { date: d, status: "planned" });
+    expect(composeViews({ facts: [done, planned] }).timeline).toHaveLength(2);
+    const met = fact("metastasis", { site: "játra", status: "confirmed", basis: "imaging", text: "metastázy v játrech" }, { date: d });
+    const noMet = fact("metastasis", { site: "játra", status: "confirmed", basis: "imaging", text: "metastázy v játrech" }, { date: d, negated: true });
+    expect(composeViews({ facts: [met, noMet] }).timeline).toHaveLength(2);
+    // Two undated decisions of the tumour board share a key ("decision|koc|undated") and are still two decisions.
+    const nivo = fact("decision", { body: "koc", body_as_written: "KOC komise", text: "indikováno podání nivolumabu s ipilimumabem, 4 cykly; schváleno" }, { key: "decision|koc|undated" });
+    const evero = fact("decision", { body: "koc", body_as_written: "KOC komise", text: "indikován everolimus; schváleno" }, { key: "decision|koc|undated#2" });
+    expect(composeViews({ facts: [nivo, evero] }).timeline).toHaveLength(2);
+    // An abbreviation or a drug name the other statement does not give is another exam or another decision.
+    const ct = fact("plan", { what: "kontrola za 3 měsíce s CT hrudníku", when_as_written: null }, { date: d, status: "planned" });
+    const cea = fact("plan", { what: "kontrola za 3 měsíce s CEA hrudníku", when_as_written: null }, { date: d, status: "planned" });
+    expect(composeViews({ facts: [ct, cea] }).timeline).toHaveLength(2);
+    // Two histologies of one specimen and no date are not one event by their key alone.
+    const h1 = fact("histology", { specimen: "biopsie", result_text: "adenokarcinom", tumour_type: null, grade: null }, { key: "histology|biopsie|undated" });
+    const h2 = fact("histology", { specimen: "biopsie", result_text: "adenom", tumour_type: null, grade: null }, { key: "histology|biopsie|undated#2" });
+    expect(composeViews({ facts: [h1, h2] }).timeline).toHaveLength(2);
+  });
+
+  it("never joins two events through a chain of near matches", () => {
+    const d = date("5.5.2025");
+    // a ~ b and b ~ c (three of four words), but a and c share only two of four: c stays on its own line.
+    const a = fact("plan", { what: "kontrolní CT hrudníku břicha pánve", when_as_written: null }, { date: d, status: "planned" });
+    const b = fact("plan", { what: "kontrolní CT hrudníku břicha mozku", when_as_written: null }, { date: d, status: "planned" });
+    const c = fact("plan", { what: "kontrolní CT hrudníku mozku krku", when_as_written: null }, { date: d, status: "planned" });
+    const lines = composeViews({ facts: [a, b, c] }).timeline!;
+    expect(lines.map((l) => l.facts.length).sort()).toEqual([1, 2]);
+  });
+});

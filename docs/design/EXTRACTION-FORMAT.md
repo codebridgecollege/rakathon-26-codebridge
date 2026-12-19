@@ -588,7 +588,42 @@ ukončení:". One line per event:
   site its words name.
 
 A planned or requested fact never shares a line with what was done. Anything
-else stands on its own line. Labels keep the documents' status:
+else stands on its own line.
+
+Each visit's report restates the history (the surgery, its histology, the
+metastases found earlier), and each restatement is a fact of its own, with its
+own ID for a doctor's confirmation. The facts stay apart; the views show one
+line per event, resting on the facts of every report that states it, so the
+line's sources list each of those reports. Two facts state the same event when
+they agree on:
+- kind, date (at its precision, or both undated), side (done and documented
+  are one side; planned, requested and stopped are each their own), negation
+  and subject;
+- numbers, abbreviations ("CT", "CEA", "RT") and drug names: one statement may
+  give fewer ("50 Gy" next to "50 Gy / 25 frakcí"), never a different one, so
+  "kontrola s CT" and "kontrola s CEA" stay two lines;
+- what identifies the event, where both give it: specimen, metastasis site and
+  status, exam region and modality, procedure region, radiotherapy target,
+  diagnosis code and status.
+
+On top of that, they need either the same key, or words of which the shorter
+statement shares at least two and at least three in four (a decision is
+compared by its text, without the name of the board). The key counts:
+- for a procedure, diagnosis, plan, request or treatment line (regimen, line
+  number and start), whose key names the event;
+- for a histology, imaging exam, metastasis or radiotherapy (keyed by site),
+  only when dated;
+- never for a decision or a visit, whose key is shared by many events.
+
+A fact joins an event only when it matches every fact already in it. The line
+is worded from the statement with the most words; another statement's words
+follow only when they add something, so no report's detail is lost. Two exams
+of one day at different sites, or two doses that differ, stay two lines, so the
+difference between the reports stays visible. A merge changes the line's ID
+(it follows its facts), so a doctor's edit saved on one of the old lines shows
+in the "potvrzeno dříve, v novém zpracování chybí" list.
+
+Labels keep the documents' status:
 - a recorded negative whose words hold no negation reads "(negativní nález)",
   the view's own label;
 - a suspected metastasis reads "suspektní metastáza: <site>";

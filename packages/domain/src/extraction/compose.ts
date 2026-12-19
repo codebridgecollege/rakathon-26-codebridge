@@ -10,12 +10,12 @@
 // The case merge (stream B's ProcessCaseWorkflow, through withCaseRulesAndViews) calls it after applyCaseRules and before
 // storeRun, which validates every line.
 import { negationCues } from "./backing";
-import { dateSeg, viewLineId } from "./keys";
+import { baseKey, dateSeg, viewLineId } from "./keys";
 import { applyCaseRules, supersededFacts, writtenSort } from "./rules";
 import type { ComposedViews, ExtractionRun, Fact, FactStatus, ViewCategory, ViewLine } from "./types";
 
 /** The producer name the views record; bump it when the grouping or the wording changes. */
-export const COMPOSER = "codebridge compose@1";
+export const COMPOSER = "codebridge compose@2";
 
 /** CLAUDE.md fixed wording for a gap, in the content language of the runs (Czech). */
 const GAP = "neuvedeno v dostupné dokumentaci";
@@ -162,57 +162,179 @@ interface Group {
 
 const ANCHORS: ReadonlySet<Fact["kind"]> = new Set(["procedure", "systemic_therapy", "radiotherapy", "imaging", "decision", "plan"]);
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Repeats of one event
+
+// The kinds that make a line of their own or join one as a finding. Each visit's report restates the history (the
+// surgery of 2023, the histology, the metastases), and each restatement is a fact of its own with its own ID, which a
+// doctor's confirmation attaches to; the facts stay apart, and the views show one line per event resting on all of
+// them, so the line points at every report that states it.
+const REPEATABLE: ReadonlySet<Fact["kind"]> = new Set([...ANCHORS, "histology", "metastasis", "diagnosis", "request", "visit"]);
+
+// The kinds whose key (keys.ts) holds what names the event (a procedure's name, a diagnosis, what a plan or request
+// asks for, a regimen with its line and start): the same key is the same event. A site-keyed kind (a specimen, an exam's region, a metastasis site, a
+// radiotherapy target) is one event per date, so the key counts only when dated: two undated biopsies are not one. A
+// decision is keyed by the body that made it and a visit by its type, which many events share, so those go by words.
+const NAMED_BY_KEY: ReadonlySet<Fact["kind"]> = new Set(["procedure", "diagnosis", "plan", "request", "systemic_therapy"]);
+const SITED_BY_KEY: ReadonlySet<Fact["kind"]> = new Set(["histology", "imaging", "metastasis", "radiotherapy"]);
+
+// Two- and three-letter words that join others ("s", "na", "za", "při"): what is left of the short words are
+// abbreviations ("CT", "MR", "RT", "CEA") and "bez".
+const LINKING = new Set(["na", "za", "do", "od", "po", "se", "ve", "ze", "ke", "ku", "pri", "pro", "dle", "pod", "nad", "jak", "ale", "pak", "ani"]);
+/**
+ * What tells two statements of a kind apart however much else they share: the numbers ("50", "37,5", "2023"), the
+ * abbreviations ("CT" or "CEA" in "kontrola za 3 měsíce s CT") and the drug names (INN endings).
+ */
+function markers(s: string): Set<string> {
+  const out = new Set(s.match(/\d+(?:[.,]\d+)?/g) ?? []);
+  for (const w of fold(s).split(/[^\p{L}]+/u)) {
+    if ((w.length === 2 || w.length === 3) && !LINKING.has(w)) out.add(w);
+    else if (w.length >= 4 && INN.test(w)) out.add(w.slice(0, 5));
+  }
+  return out;
+}
+/** The words a fact is compared by: a decision's own text, not the name of the body that made it. */
+const eventText = (f: Fact) => (f.kind === "decision" ? f.value.text : ownWords(f));
+/** What a fact's status says for the view: done and documented are one side, anything else its own. */
+const side = (f: Fact) => (f.status === "done" || f.status === "documented" ? "done" : f.status);
+
+/**
+ * Whether two facts state the same event: the same kind, date (at its precision, or both undated), side (a plan is not
+ * the exam it plans, a stop is not the start), negation and subject, numbers, abbreviations and drug names that never
+ * disagree (one statement may give fewer, "50 Gy" next to "50 Gy / 25 frakcí", never another), and either the same key
+ * or words of which the shorter statement shares at least three in four. Two exams of one day at different sites, or doses that differ,
+ * stay two lines, so a difference between the reports stays visible.
+ */
+function sameEvent(a: Fact, b: Fact): boolean {
+  if (a.kind !== b.kind || side(a) !== side(b) || a.negated !== b.negated || a.subject !== b.subject) return false;
+  if (dateSeg(a.date) !== dateSeg(b.date)) return false;
+  const wa = eventText(a);
+  const wb = eventText(b);
+  const ma = markers(wa);
+  const mb = markers(wb);
+  if (!(subset(ma, mb) || subset(mb, ma)) || differ(a, b)) return false;
+  if (baseKey(a.key) === baseKey(b.key) && (NAMED_BY_KEY.has(a.kind) || (SITED_BY_KEY.has(a.kind) && !!a.date.sort))) return true;
+  const sa = stems(wa);
+  const sb = stems(wb);
+  const shorter = Math.min(sa.size, sb.size);
+  // At least two words in common: one shared stem ("adeno" in "tubulární adenom" and "adenokarcinom") is chance.
+  const shared = [...sa].filter((x) => sb.has(x)).length;
+  return shorter >= 2 && shared >= 2 && shared / shorter >= 0.75;
+}
+
+/** Whether what identifies the event (specimen, site, region, modality, target, code) differs where both give it. */
+function differ(a: Fact, b: Fact): boolean {
+  const apart = (x: string | null | undefined, y: string | null | undefined) => !!str(x) && !!str(y) && !overlaps(stems(x), stems(y));
+  if (a.kind === "histology" && b.kind === "histology") return apart(a.value.specimen, b.value.specimen);
+  if (a.kind === "metastasis" && b.kind === "metastasis") return apart(a.value.site, b.value.site) || a.value.status !== b.value.status;
+  if (a.kind === "imaging" && b.kind === "imaging")
+    return apart(a.value.region, b.value.region) || (!!str(a.value.modality) && !!str(b.value.modality) && fold(a.value.modality!) !== fold(b.value.modality!));
+  if (a.kind === "procedure" && b.kind === "procedure") return apart(a.value.region, b.value.region);
+  if (a.kind === "radiotherapy" && b.kind === "radiotherapy") return apart(a.value.target, b.value.target);
+  if (a.kind === "diagnosis" && b.kind === "diagnosis") {
+    const ca = a.codes[0]?.code;
+    const cb = b.codes[0]?.code;
+    return (!!ca && !!cb && ca !== cb) || a.value.disease_status !== b.value.disease_status;
+  }
+  return false;
+}
+
+/**
+ * The facts of each event, by the ID of the fact that stands for it (its lead): a fact joins an event only when it
+ * states the same event as every fact already in it, so a chain of near matches never joins two different events. The
+ * lead is the statement with the most words, the first in date order on a tie, so the line says the most any report
+ * says. Every fact not repeated is its own event.
+ */
+function repeats(own: readonly Fact[]): Map<string, Fact[]> {
+  const events: Fact[][] = [];
+  for (const f of own) {
+    const home = REPEATABLE.has(f.kind) ? events.find((e) => e.every((x) => sameEvent(x, f))) : undefined;
+    if (home) home.push(f);
+    else events.push([f]);
+  }
+  const out = new Map<string, Fact[]>();
+  for (const e of events) {
+    const lead = e.reduce((x, y) => (stems(ownWords(y)).size > stems(ownWords(x)).size ? y : x));
+    out.set(lead.id, [lead, ...e.filter((f) => f !== lead)]);
+  }
+  return out;
+}
+
+/**
+ * An event in words: its lead's, then each repeat's words that add something the words before do not say ("pravostranná
+ * hemikolektomie" next to "hemikolektomie"), so no report's detail is lost by showing one line.
+ */
+function eventWords(members: readonly Fact[]): string[] {
+  const out = [factWords(members[0]!)];
+  const said = stems(out[0]);
+  for (const f of members.slice(1)) {
+    const w = stems(ownWords(f));
+    if (subset(w, said)) continue;
+    out.push(factWords(f));
+    for (const x of w) said.add(x);
+  }
+  return out;
+}
+
 /**
  * The events of the oncology summary and the timeline, each with the facts that belong to it:
  * - a treatment line with its dose changes and its stop, and the adverse events the documents relate to it;
  * - a surgery or biopsy with the histology of the same day whose specimen it names;
  * - an imaging exam or a procedure with the metastasis findings of the same day at a site its words name.
  * A planned or requested fact joins only a planned or requested event. A fact no event takes stands on its own. Each
- * fact joins at most one event, the first in date order.
+ * fact joins at most one event, the first in date order. The repeats of one event (`events`, from repeats) are grouped
+ * as one: the lead takes part, judged on the words of all its repeats, and the line holds every repeat's fact.
  */
-function groups(facts: readonly Fact[]): Group[] {
-  const own = facts.filter((f) => !f.quarantined && f.subject === "patient").sort(byDate);
+function groups(own: readonly Fact[], events: ReadonlyMap<string, Fact[]>): Group[] {
+  const leads = own.filter((f) => events.has(f.id));
+  const all = (f: Fact) => events.get(f.id) ?? [f];
   const taken = new Set<string>();
   const out: Group[] = [];
   const take = (g: Group, f: Fact) => {
     g.facts.push(f);
     taken.add(f.id);
   };
-  const procedures = own.filter((f): f is Of<"procedure"> => f.kind === "procedure");
-  for (const a of own) {
+  const procedures = leads.filter((f): f is Of<"procedure"> => f.kind === "procedure");
+  const procWords = (a: Fact) => stems(all(a).map((p) => (p.kind === "procedure" ? `${p.value.name} ${p.value.region ?? ""} ${p.value.text ?? ""}` : "")).join(" "));
+  for (const a of leads) {
     if (!ANCHORS.has(a.kind) || taken.has(a.id)) continue;
     const g: Group = { anchor: a, facts: [a] };
     taken.add(a.id);
     out.push(g);
     const joinable = (f: Fact) => !taken.has(f.id) && ahead(f) === ahead(a);
     if (a.kind === "systemic_therapy") {
-      for (const f of own) if (f.kind === "systemic_therapy" && joinable(f) && continues(a, f) && !(f.date.sort === null && ambiguous(f, own))) take(g, f);
+      for (const f of leads) if (f.kind === "systemic_therapy" && joinable(f) && continues(a, f) && !(f.date.sort === null && ambiguous(f, leads))) take(g, f);
     }
     if (a.kind === "procedure") {
-      const said = stems(`${a.value.name} ${a.value.region ?? ""} ${a.value.text ?? ""}`);
+      const said = procWords(a);
+      // Counted by event: one surgery that three reports restate is still the day's one procedure.
       const sameDayProcedures = procedures.filter((p) => sameDay(a, p)).length;
-      for (const f of own) {
+      for (const f of leads) {
         if (f.kind !== "histology" || !joinable(f) || !sameDay(a, f)) continue;
         // The specimen must be one the procedure names; without a specimen, only when it is the day's one procedure.
-        const spec = stems(f.value.specimen);
+        const spec = stems(all(f).map((h) => (h.kind === "histology" ? (h.value.specimen ?? "") : "")).join(" "));
         if (spec.size ? overlaps(spec, said) : sameDayProcedures === 1) take(g, f);
       }
     }
     if (a.kind === "procedure" || a.kind === "imaging") {
-      const region = a.kind === "imaging" ? stems(`${a.value.region ?? ""} ${a.value.finding_text}`) : stems(`${a.value.name} ${a.value.region ?? ""} ${a.value.text ?? ""}`);
-      for (const f of own) {
+      const region =
+        a.kind === "imaging" ? stems(all(a).map((i) => (i.kind === "imaging" ? `${i.value.region ?? ""} ${i.value.finding_text}` : "")).join(" ")) : procWords(a);
+      for (const f of leads) {
         if (f.kind !== "metastasis" || !joinable(f) || !sameDay(a, f)) continue;
         // A metastasis finding of the same day joins the exam only when the exam's words name its site, so a CT of the
         // chest does not take a brain finding from an MR of the same day.
-        if (overlaps(stems(f.value.site), region)) take(g, f);
+        const sites = stems(all(f).map((m) => (m.kind === "metastasis" ? m.value.site : "")).join(" "));
+        if (overlaps(sites, region)) take(g, f);
       }
     }
   }
-  attachAdverseEvents(own, out, taken);
-  for (const f of own) {
+  attachAdverseEvents(leads, out, taken);
+  for (const f of leads) {
     if (taken.has(f.id)) continue;
     if (f.kind === "histology" || f.kind === "metastasis" || f.kind === "diagnosis" || f.kind === "request" || f.kind === "visit") out.push({ anchor: f, facts: [f] });
   }
+  // Each event's repeats follow its lead on the line, so the line rests on every report that states it.
+  for (const g of out) g.facts = g.facts.flatMap(all);
   return out.sort((x, y) => byDate(x.anchor, y.anchor));
 }
 
@@ -274,42 +396,47 @@ function statusOf(g: Group): FactStatus {
 }
 
 /** A treatment line: its regimen with start and stop, the dose changes, the reason for stopping, the toxicity. */
-function therapyText(g: Group): { head: string; rest: string; note: string | null } {
-  const lines = g.facts.filter((f): f is Of<"systemic_therapy"> => f.kind === "systemic_therapy");
+function therapyText(g: Group, events: ReadonlyMap<string, Fact[]>): { head: string; rest: string; note: string | null } {
+  const therapies = g.facts.filter((f): f is Of<"systemic_therapy"> => f.kind === "systemic_therapy");
+  // A report restating the same start is no dose change: only each event's lead is a step of the line.
+  const lines = therapies.filter((f) => events.has(f.id));
   const first = lines[0]!;
   // The stop comes from the line's own facts and only when it is a date: "po ukončení" is not a stop date.
-  const stop = lines.map((l) => (stopOf(l) ? l.value.stop : null)).find(Boolean) ?? null;
-  const reason = lines.map((l) => l.value.reason_stopped).find(Boolean) ?? null;
+  const stop = therapies.map((l) => (stopOf(l) ? l.value.stop : null)).find(Boolean) ?? null;
+  const reason = therapies.map((l) => l.value.reason_stopped).find(Boolean) ?? null;
   const head = joinNonEmpty(", ", first.value.line ? `${first.value.line}. linie ${first.value.regimen}` : first.value.regimen, first.value.start ? `od ${first.value.start}` : null, stop ? `do ${stop}` : null);
   const changes = lines.slice(1).map((l) => joinNonEmpty(" ", l.value.regimen, l.value.start ? `od ${l.value.start}` : null));
-  const tox = g.facts.filter((f) => f.kind === "adverse_event").map(factWords);
+  const tox = [...new Set(g.facts.filter((f) => f.kind === "adverse_event").map(factWords))];
   const rest = joinNonEmpty("; ", changes.length ? `dále ${changes.join(", ")}` : null, reason ? `důvod ukončení: ${reason}` : null, tox.length ? `toxicita: ${tox.join(", ")}` : null);
   // A stopped line whose stop date no fact gives says so in the fixed gap wording, as the assistant's note. An
   // interruption is not a stop, so it gets no such note.
-  const stopped = lines.some((l) => l.status === "stopped");
+  const stopped = therapies.some((l) => l.status === "stopped");
   const note = stopped && !stop ? `Datum ukončení ${GAP}.` : null;
   return { head, rest, note };
 }
 
-function textOf(g: Group, superseded: Map<string, string>, byId: Map<string, Fact>): { title: string; text: string; note: string | null } {
+function textOf(g: Group, events: ReadonlyMap<string, Fact[]>, superseded: Map<string, string>, byId: Map<string, Fact>): { title: string; text: string; note: string | null } {
   const a = g.anchor;
   let title: string;
   let rest: string;
   let note: string | null = null;
   if (a.kind === "systemic_therapy") {
-    const t = therapyText(g);
+    const t = therapyText(g, events);
     title = t.head;
     rest = t.rest;
     note = t.note;
   } else {
-    title = factWords(a);
-    const others = g.facts.filter((f) => f !== a);
-    const hist = others.filter((f) => f.kind === "histology").map(factWords);
+    const words = (f: Fact) => eventWords(events.get(f.id) ?? [f]);
+    const [head, ...variants] = words(a);
+    title = head!;
+    // The other facts of the line, each event once (its lead), in the words of all its reports.
+    const others = g.facts.filter((f) => f !== a && events.has(f.id));
+    const hist = others.filter((f) => f.kind === "histology").flatMap(words);
     // A metastasis finding the exam's own words already name ("suspektní metastáza v paraaortální uzlině") is linked to
     // the line for its sources and confirmation, but not repeated; the exam's text says it as the report does.
-    const said = stems(`${title} ${hist.join(" ")}`);
-    const mets = others.filter((f) => f.kind === "metastasis" && !(f.value.site && [...stems(f.value.site)].every((w) => said.has(w)))).map(factWords);
-    rest = joinNonEmpty("; ", hist.length ? `histologie: ${hist.join(", ")}` : null, mets.length ? mets.join(", ") : null);
+    const said = stems(`${title} ${variants.join(" ")} ${hist.join(" ")}`);
+    const mets = others.filter((f) => f.kind === "metastasis" && !(f.value.site && [...stems(f.value.site)].every((w) => said.has(w)))).flatMap(words);
+    rest = joinNonEmpty("; ", ...variants, hist.length ? `histologie: ${hist.join(", ")}` : null, mets.length ? mets.join(", ") : null);
   }
   // Only the event's own value can be replaced: a newer metastasis finding at a site the exam mentions does not make
   // the whole exam outdated.
@@ -324,9 +451,9 @@ function textOf(g: Group, superseded: Map<string, string>, byId: Map<string, Fac
   return { title, text: rest, note: joinNonEmpty(" ", note, ...[...new Set(factNotes)]) || null };
 }
 
-function viewLine(view: "onco_lines" | "timeline", g: Group, superseded: Map<string, string>, byId: Map<string, Fact>): ViewLine {
+function viewLine(view: "onco_lines" | "timeline", g: Group, events: ReadonlyMap<string, Fact[]>, superseded: Map<string, string>, byId: Map<string, Fact>): ViewLine {
   const facts = g.facts.map((f) => f.id);
-  const { title, text, note } = textOf(g, superseded, byId);
+  const { title, text, note } = textOf(g, events, superseded, byId);
   const summary = joinNonEmpty("; ", title, text);
   return {
     id: viewLineId(view, facts),
@@ -352,12 +479,14 @@ const ONCO: ReadonlySet<Fact["kind"]> = new Set(["procedure", "systemic_therapy"
  * the same lines with the same IDs in the same order. Lines rest only on facts that are not quarantined.
  */
 export function composeViews(run: Pick<ExtractionRun, "facts">): ComposedViews {
-  const gs = groups(run.facts);
+  const own = run.facts.filter((f) => !f.quarantined && f.subject === "patient").sort(byDate);
+  const events = repeats(own);
+  const gs = groups(own, events);
   const superseded = supersededFacts(run.facts);
   const byId = new Map(run.facts.map((f) => [f.id, f]));
   return {
-    onco_lines: gs.filter((g) => ONCO.has(g.anchor.kind)).map((g) => viewLine("onco_lines", g, superseded, byId)),
-    timeline: gs.map((g) => viewLine("timeline", g, superseded, byId)),
+    onco_lines: gs.filter((g) => ONCO.has(g.anchor.kind)).map((g) => viewLine("onco_lines", g, events, superseded, byId)),
+    timeline: gs.map((g) => viewLine("timeline", g, events, superseded, byId)),
     made_by: { model: null, prompt: COMPOSER },
   };
 }
