@@ -623,10 +623,11 @@ visit) are not merged.
 A fact joins an event only when it matches every fact already in it. The line
 is worded from the statement that says the most (words, numbers,
 abbreviations). Another statement is left out of the wording only when its
-words already stand there as written (a literal restatement or an excerpt);
-words in another order ("pT1 N3" next to "pT3 N1", "20 mm, dříve 12 mm" next
-to "12 mm, dříve 20 mm") follow on the line, so a merge never hides what a
-report says and a difference between the reports stays in view.
+words are the same, word for word (ignoring case and spacing). Every other
+statement follows on the line: an excerpt ("ložiska v játrech" next to
+"ložiska v játrech neprokazuje", the opposite finding) and words in another
+order ("pT1 N3" next to "pT3 N1"), so a merge never hides what a report says
+and a difference between the reports stays in view.
 
 A line's ID follows all its facts (keys.ts `viewLineId`), so each further
 report that restates an event gives its line a new ID: a doctor's edit saved

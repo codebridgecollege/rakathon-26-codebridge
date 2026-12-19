@@ -224,9 +224,10 @@ describe("composeViews, repeats of one event", () => {
     const lines = composeViews({ facts }).timeline!;
     expect(lines).toHaveLength(1);
     expect(lines[0]!.facts.sort()).toEqual(facts.map((f) => f.id).sort());
-    // The fullest statement leads; another report's words follow only where they add something ("anastomóza").
+    // The fullest statement leads; every other wording follows, only a word-for-word repeat (the second histology) is
+    // left out, so an excerpt that might go on differently is never hidden.
     expect(lines[0]!.title).toBe("laparoskopická pravostranná hemikolektomie s lymfadenektomií");
-    expect(lines[0]!.text).toBe("pravostranná hemikolektomie s lymfadenektomií, anastomóza; histologie: adenokarcinom, G2");
+    expect(lines[0]!.text).toBe("pravostranná hemikolektomie s lymfadenektomií, anastomóza; pravostranná hemikolektomie; histologie: adenokarcinom, G2");
     expect(validLines(facts)).toEqual([]);
   });
 
@@ -352,5 +353,14 @@ describe("composeViews, repeats of one event", () => {
     const a = fact("plan", { what: "kontrolní CT plic vlevo", when_as_written: null }, { date: d, status: "planned", key: "p1" });
     const b = fact("plan", { what: "kontrolní CT plic vlevo, právě objednáno", when_as_written: null }, { date: d, status: "planned", key: "p2" });
     expect(composeViews({ facts: [a, b] }).timeline).toHaveLength(1);
+  });
+
+  it("never hides a report whose words open another's, which may go on to negate them", () => {
+    const d = date("3.4.2025");
+    const key = "imaging|ct|bricho|2025-04-03";
+    const seen = fact("imaging", { modality: "CT", region: "břicho", finding_text: "ložiska v játrech", response: null }, { date: d, status: "done", key });
+    const denied = fact("imaging", { modality: "CT", region: "břicho", finding_text: "ložiska v játrech neprokazuje", response: null }, { date: d, status: "done", key: `${key}#2` });
+    const [line] = composeViews({ facts: [seen, denied] }).timeline!;
+    expect([line!.title, line!.text]).toEqual(["CT břicho: ložiska v játrech neprokazuje", "CT břicho: ložiska v játrech"]);
   });
 });

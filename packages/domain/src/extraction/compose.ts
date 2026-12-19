@@ -284,17 +284,16 @@ function repeats(own: readonly Fact[]): Map<string, Fact[]> {
 }
 
 /**
- * An event in words: its lead's, then each repeat whose words are not already there as written (normalised for case
- * and spacing). Only a literal restatement or excerpt is left out: words in another order ("pT1 N3" next to "pT3 N1",
- * "20 mm, dříve 12 mm" next to "12 mm, dříve 20 mm") are another statement, and the line shows both, so a difference
- * between the reports stays on the line for the doctor to see.
+ * An event in words: its lead's, then each repeat whose words differ from every statement already shown (normalised
+ * for case and spacing). Only a word-for-word restatement is left out. An excerpt is not: "ložiska v játrech" inside
+ * "ložiska v játrech neprokazuje" is the opposite finding, and no cue list knows every negation or hedge, so the line
+ * shows both and a difference between the reports stays in view.
  */
 function eventWords(members: readonly Fact[]): string[] {
   const out = [factWords(members[0]!)];
   for (const f of members.slice(1)) {
     const words = factWords(f);
-    const shown = normText(out.join(" \u0000 "));
-    if (!shown.includes(normText(words))) out.push(words);
+    if (!out.some((w) => normText(w) === normText(words))) out.push(words);
   }
   return out;
 }
