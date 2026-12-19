@@ -274,4 +274,55 @@ describe("composeViews, repeats of one event", () => {
     const lines = composeViews({ facts: [a, b, c] }).timeline!;
     expect(lines.map((l) => l.facts.length).sort()).toEqual([1, 2]);
   });
+
+  // The cases an adversarial review built against the first version of the rule.
+  it("never hides a negative, a suspicion, a side or a line number behind another report", () => {
+    const d = date("3.4.2025");
+    const key = "imaging|ct|bricho|2025-04-03";
+    const many = fact("imaging", { modality: "CT", region: "břicho", finding_text: "četná ložiska v játrech", response: null }, { date: d, status: "done", key });
+    const none = fact("imaging", { modality: "CT", region: "břicho", finding_text: "bez ložisek v játrech", response: null }, { date: d, status: "done", key: `${key}#2` });
+    expect(composeViews({ facts: [many, none] }).timeline).toHaveLength(2);
+    const hkey = "histology|biopsie|2025-04-03";
+    const suspect = fact("histology", { specimen: "biopsie", result_text: "podezření na adenokarcinom", tumour_type: null, grade: null }, { date: d, key: hkey });
+    const proven = fact("histology", { specimen: "biopsie", result_text: "adenokarcinom", tumour_type: null, grade: "G2" }, { date: d, key: `${hkey}#2` });
+    expect(composeViews({ facts: [suspect, proven] }).timeline).toHaveLength(2);
+    const right = fact("procedure", { name: "laparoskopická pravostranná hemikolektomie s lymfadenektomií", region: null, text: null }, { date: d, status: "done" });
+    const left = fact("procedure", { name: "laparoskopická levostranná hemikolektomie s lymfadenektomií", region: null, text: null }, { date: d, status: "done" });
+    expect(composeViews({ facts: [right, left] }).timeline).toHaveLength(2);
+    const bR = fact("procedure", { name: "core-cut biopsie pravého prsu", region: null, text: null }, { date: d, status: "done" });
+    const bL = fact("procedure", { name: "core-cut biopsie levého prsu", region: null, text: null }, { date: d, status: "done" });
+    expect(composeViews({ facts: [bR, bL] }).timeline).toHaveLength(2);
+    const tkey = "systemic_therapy|nivolumab + ipilimumab|start:1.2.2025";
+    const first = therapy("nivolumab + ipilimumab", "1.2.2025", { key: tkey }, null, 1);
+    const second = therapy("nivolumab + ipilimumab", "1.2.2025", { key: `${tkey}#2` }, null, 2);
+    const unnumbered = therapy("nivolumab + ipilimumab", "1.2.2025", { key: `${tkey}#3` });
+    expect(composeViews({ facts: [first, second] }).onco_lines).toHaveLength(2);
+    // Not one event: the unnumbered statement stays a step of the line, and the head keeps "1. linie".
+    const lines = composeViews({ facts: [unnumbered, first] }).onco_lines!;
+    expect(lines.map((l) => l.text)).toEqual(["1. linie nivolumab + ipilimumab, od 1.2.2025; dále nivolumab + ipilimumab od 1.2.2025"]);
+  });
+
+  it("keeps every number, grade and dose a repeat adds to the line", () => {
+    const d = date("3.4.2025");
+    const short = fact("histology", { specimen: "resekát", result_text: "adenokarcinom", tumour_type: null, grade: null }, { date: d, key: "histology|resekat|2025-04-03" });
+    const full = fact("histology", { specimen: "resekát", result_text: "adenokarcinom, pT3 N1 (2/14)", tumour_type: null, grade: null }, { date: d, key: "histology|resekat|2025-04-03#2" });
+    const h = composeViews({ facts: [short, full] }).timeline!;
+    expect(h.map((l) => [l.title, l.facts.length])).toEqual([["adenokarcinom, pT3 N1 (2/14)", 2]]);
+    const rt = fact("radiotherapy", { target: "pánev", dose: null, fractions: null, text: null }, { date: d, status: "done", key: "radiotherapy|panev|2025-04-03" });
+    const rtFull = fact("radiotherapy", { target: "pánev", dose: "50 Gy", fractions: "25 fr", text: null }, { date: d, status: "done", key: "radiotherapy|panev|2025-04-03#2" });
+    expect(composeViews({ facts: [rt, rtFull] }).timeline!.map((l) => [l.title, l.facts.length])).toEqual([["pánev, 50 Gy, 25 fr", 2]]);
+  });
+
+  it("never merges undated statements, and asks month-dated ones to say the same", () => {
+    const colo = (n: number) => fact("procedure", { name: "kolonoskopie", region: null, text: null }, { status: "done", key: `procedure|kolonoskopie||undated${n > 1 ? `#${n}` : ""}` });
+    expect(composeViews({ facts: [colo(1), colo(2)] }).timeline).toHaveLength(2);
+    const plan = (n: number) => fact("plan", { what: "kontrola s CT hrudníku a břicha", when_as_written: "za 3 měsíce" }, { status: "planned", key: `plan|kontrola s ct hrudniku a bricha|za 3 mesice${n > 1 ? `#${n}` : ""}` });
+    expect(composeViews({ facts: [plan(1), plan(2)] }).timeline).toHaveLength(2);
+    const m = date("03/2024");
+    const progress = fact("imaging", { modality: "CT", region: "hrudník", finding_text: "progrese plicních metastáz", response: null }, { date: m, status: "done", key: "imaging|ct|hrudnik|2024-03" });
+    const stable = fact("imaging", { modality: "CT", region: "hrudník", finding_text: "stacionární nález plicních metastáz", response: null }, { date: m, status: "done", key: "imaging|ct|hrudnik|2024-03#2" });
+    expect(composeViews({ facts: [progress, stable] }).timeline).toHaveLength(2);
+    const dx = (n: number) => fact("diagnosis", { text: "adenokarcinom colon ascendens", disease_status: "confirmed_histology", primary: true }, { date: m, key: `dx${n}` });
+    expect(composeViews({ facts: [dx(1), dx(2)] }).timeline).toHaveLength(1);
+  });
 });

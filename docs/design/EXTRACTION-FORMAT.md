@@ -596,32 +596,39 @@ own ID for a doctor's confirmation. The facts stay apart; the views show one
 line per event, resting on the facts of every report that states it, so the
 line's sources list each of those reports. Two facts state the same event when
 they agree on:
-- kind, date (at its precision, or both undated), side (done and documented
-  are one side; planned, requested and stopped are each their own), negation
-  and subject;
-- numbers, abbreviations ("CT", "CEA", "RT") and drug names: one statement may
+- kind, side (done and documented are one side; planned, requested and
+  stopped are each their own), negation flag and subject;
+- a date: an undated statement is never merged, since two undated
+  colonoscopies or two plans "za 3 měsíce" from different visits are two;
+- negation and suspicion in their words ("bez ložisek" is not "ložiska",
+  "podezření na adenokarcinom" is not "adenokarcinom"), and the body side
+  (vpravo, levý, l. dx., oboustranně);
+- numbers, abbreviations ("CT", "CEA", "pT") and drug names: one statement may
   give fewer ("50 Gy" next to "50 Gy / 25 frakcí"), never a different one, so
   "kontrola s CT" and "kontrola s CEA" stay two lines;
 - what identifies the event, where both give it: specimen, metastasis site and
   status, exam region and modality, procedure region, radiotherapy target,
-  diagnosis code and status.
+  diagnosis code and status, and a treatment line's number (two reports that
+  number the line differently, or one that does not, stay apart).
 
-On top of that, they need either the same key, or words of which the shorter
+Then, for a fact dated to the day: the same key (for every kind but a decision
+or a visit, whose key many events share), or words of which the shorter
 statement shares at least two and at least three in four (a decision is
-compared by its text, without the name of the board). The key counts:
-- for a procedure, diagnosis, plan, request or treatment line (regimen, line
-  number and start), whose key names the event;
-- for a histology, imaging exam, metastasis or radiotherapy (keyed by site),
-  only when dated;
-- never for a decision or a visit, whose key is shared by many events.
+compared by its text, without the name of the board). For a fact dated to a
+month or a year, where two events of that month look alike, every word of the
+shorter statement must be in the longer.
 
 A fact joins an event only when it matches every fact already in it. The line
-is worded from the statement with the most words; another statement's words
-follow only when they add something, so no report's detail is lost. Two exams
-of one day at different sites, or two doses that differ, stay two lines, so the
-difference between the reports stays visible. A merge changes the line's ID
-(it follows its facts), so a doctor's edit saved on one of the old lines shows
-in the "potvrzeno dříve, v novém zpracování chybí" list.
+is worded from the statement that says the most (words, numbers,
+abbreviations); another statement's words follow when they add anything, a
+word, a number or a grade, so no report's detail is lost. A difference between
+the reports keeps them on two lines, so it stays visible.
+
+A line's ID follows all its facts (keys.ts `viewLineId`), so each further
+report that restates an event gives its line a new ID: a doctor's edit saved
+on that line then shows in the "potvrzeno dříve, v novém zpracování chybí"
+list, where it can be read and reverted. A line ID that stays stable as
+reports are added is not built.
 
 Labels keep the documents' status:
 - a recorded negative whose words hold no negation reads "(negativní nález)",

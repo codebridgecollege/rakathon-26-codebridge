@@ -172,18 +172,17 @@ const ANCHORS: ReadonlySet<Fact["kind"]> = new Set(["procedure", "systemic_thera
 const REPEATABLE: ReadonlySet<Fact["kind"]> = new Set([...ANCHORS, "histology", "metastasis", "diagnosis", "request", "visit"]);
 
 // The kinds whose key (keys.ts) holds what names the event (a procedure's name, a diagnosis, what a plan or request
-// asks for, a regimen with its line and start): the same key is the same event. A site-keyed kind (a specimen, an exam's region, a metastasis site, a
-// radiotherapy target) is one event per date, so the key counts only when dated: two undated biopsies are not one. A
-// decision is keyed by the body that made it and a visit by its type, which many events share, so those go by words.
-const NAMED_BY_KEY: ReadonlySet<Fact["kind"]> = new Set(["procedure", "diagnosis", "plan", "request", "systemic_therapy"]);
-const SITED_BY_KEY: ReadonlySet<Fact["kind"]> = new Set(["histology", "imaging", "metastasis", "radiotherapy"]);
+// asks for, a regimen with its line and start) or its site (a specimen, an exam's region, a metastasis site, a
+// radiotherapy target): for a fact dated to the day, the same key is the same event. A decision is keyed by the body
+// that made it and a visit by its type, which many events share, so those go by words.
+const BY_KEY: ReadonlySet<Fact["kind"]> = new Set(["procedure", "diagnosis", "plan", "request", "systemic_therapy", "histology", "imaging", "metastasis", "radiotherapy"]);
 
 // Two- and three-letter words that join others ("s", "na", "za", "při"): what is left of the short words are
-// abbreviations ("CT", "MR", "RT", "CEA") and "bez".
+// abbreviations ("CT", "MR", "RT", "CEA", "pT").
 const LINKING = new Set(["na", "za", "do", "od", "po", "se", "ve", "ze", "ke", "ku", "pri", "pro", "dle", "pod", "nad", "jak", "ale", "pak", "ani"]);
 /**
- * What tells two statements of a kind apart however much else they share: the numbers ("50", "37,5", "2023"), the
- * abbreviations ("CT" or "CEA" in "kontrola za 3 měsíce s CT") and the drug names (INN endings).
+ * What tells two statements of a kind apart however much else they share: the numbers ("50", "37,5", "2023", the "3"
+ * of "pT3"), the abbreviations ("CT" or "CEA" in "kontrola za 3 měsíce s CT") and the drug names (INN endings).
  */
 function markers(s: string): Set<string> {
   const out = new Set(s.match(/\d+(?:[.,]\d+)?/g) ?? []);
@@ -193,36 +192,64 @@ function markers(s: string): Set<string> {
   }
   return out;
 }
+/** Everything a statement says, for telling whether one report adds to another: its word stems and its markers. */
+const said = (s: string) => new Set([...stems(s), ...markers(s)]);
 /** The words a fact is compared by: a decision's own text, not the name of the body that made it. */
 const eventText = (f: Fact) => (f.kind === "decision" ? f.value.text : ownWords(f));
 /** What a fact's status says for the view: done and documented are one side, anything else its own. */
 const side = (f: Fact) => (f.status === "done" || f.status === "documented" ? "done" : f.status);
 
+// The body sides a statement names, folded: "vpravo", "pravý", "pravostranná", "l. dx." are the right side.
+// Whole words only, so "sinusový" or "levetiracetam" name no side.
+const SIDES: [RegExp, string][] = [
+  [/^(vpravo|prav(a|e|y|o|ou|eho|em|emu|ym|ych|ymi)|pravostrann\p{L}*|dx|dext(er|ra|rum))$/u, "right"],
+  [/^(vlevo|lev(a|e|y|o|ou|eho|em|emu|ym|ych|ymi)|levostrann\p{L}*|sin|sinist(er|ra|rum))$/u, "left"],
+  [/^(oboustrann\p{L}*|bilateral\p{L}*)$/u, "both"],
+];
+function sidesOf(f: Fact): Set<string> {
+  const v = f.value as unknown as Record<string, unknown>;
+  const text = [eventText(f), v.specimen, v.region, v.site, v.target].filter((x) => typeof x === "string").join(" ");
+  const out = new Set<string>();
+  for (const w of fold(text).split(/[^\p{L}]+/u)) for (const [re, name] of SIDES) if (re.test(w)) out.add(name);
+  return out;
+}
+
 /**
- * Whether two facts state the same event: the same kind, date (at its precision, or both undated), side (a plan is not
- * the exam it plans, a stop is not the start), negation and subject, numbers, abbreviations and drug names that never
- * disagree (one statement may give fewer, "50 Gy" next to "50 Gy / 25 frakcí", never another), and either the same key
- * or words of which the shorter statement shares at least three in four. Two exams of one day at different sites, or doses that differ,
- * stay two lines, so a difference between the reports stays visible.
+ * Whether two facts state the same event. They must agree on:
+ * - kind, a date (an undated statement is never taken for another's), side (a plan is not the exam it plans, a stop
+ *   is not the start), the negation flag and subject;
+ * - negation and suspicion in their words ("bez ložisek" is not "ložiska", "podezření na adenokarcinom" is not
+ *   "adenokarcinom"), and the body side;
+ * - numbers, abbreviations and drug names: one statement may give fewer ("50 Gy" next to "50 Gy / 25 frakcí"), never
+ *   another;
+ * - what identifies the event where both give it (differ).
+ * Then, dated to the day: the same key, or words of which the shorter statement shares at least two and three in four.
+ * Dated to a month or a year, two events of that month look alike, so the shorter statement must be all in the longer.
+ * A difference between the reports stays visible as two lines.
  */
 function sameEvent(a: Fact, b: Fact): boolean {
   if (a.kind !== b.kind || side(a) !== side(b) || a.negated !== b.negated || a.subject !== b.subject) return false;
-  if (dateSeg(a.date) !== dateSeg(b.date)) return false;
+  if (!a.date.sort || !b.date.sort || dateSeg(a.date) !== dateSeg(b.date)) return false;
   const wa = eventText(a);
   const wb = eventText(b);
+  if (negationCues(wa).size > 0 !== negationCues(wb).size > 0 || SUSPECTED.test(wa) !== SUSPECTED.test(wb)) return false;
   const ma = markers(wa);
   const mb = markers(wb);
   if (!(subset(ma, mb) || subset(mb, ma)) || differ(a, b)) return false;
-  if (baseKey(a.key) === baseKey(b.key) && (NAMED_BY_KEY.has(a.kind) || (SITED_BY_KEY.has(a.kind) && !!a.date.sort))) return true;
-  const sa = stems(wa);
-  const sb = stems(wb);
-  const shorter = Math.min(sa.size, sb.size);
+  const sa = sidesOf(a);
+  const sb = sidesOf(b);
+  if (sa.size && sb.size && !(subset(sa, sb) && subset(sb, sa))) return false;
+  const day = a.date.precision === "day" || a.date.precision === "minute";
+  if (day && BY_KEY.has(a.kind) && baseKey(a.key) === baseKey(b.key)) return true;
+  const ta = stems(wa);
+  const tb = stems(wb);
+  const shorter = Math.min(ta.size, tb.size);
   // At least two words in common: one shared stem ("adeno" in "tubulární adenom" and "adenokarcinom") is chance.
-  const shared = [...sa].filter((x) => sb.has(x)).length;
-  return shorter >= 2 && shared >= 2 && shared / shorter >= 0.75;
+  const shared = [...ta].filter((x) => tb.has(x)).length;
+  return shorter >= 2 && shared >= 2 && shared / shorter >= (day ? 0.75 : 1);
 }
 
-/** Whether what identifies the event (specimen, site, region, modality, target, code) differs where both give it. */
+/** Whether what identifies the event (specimen, site, region, modality, target, code, line) differs where both give it. */
 function differ(a: Fact, b: Fact): boolean {
   const apart = (x: string | null | undefined, y: string | null | undefined) => !!str(x) && !!str(y) && !overlaps(stems(x), stems(y));
   if (a.kind === "histology" && b.kind === "histology") return apart(a.value.specimen, b.value.specimen);
@@ -231,6 +258,9 @@ function differ(a: Fact, b: Fact): boolean {
     return apart(a.value.region, b.value.region) || (!!str(a.value.modality) && !!str(b.value.modality) && fold(a.value.modality!) !== fold(b.value.modality!));
   if (a.kind === "procedure" && b.kind === "procedure") return apart(a.value.region, b.value.region);
   if (a.kind === "radiotherapy" && b.kind === "radiotherapy") return apart(a.value.target, b.value.target);
+  // The line's head shows one line number: two reports that number the line differently, or one that numbers it and
+  // one that does not, stay apart, so the number is never lost or overruled.
+  if (a.kind === "systemic_therapy" && b.kind === "systemic_therapy") return a.value.line !== b.value.line;
   if (a.kind === "diagnosis" && b.kind === "diagnosis") {
     const ca = a.codes[0]?.code;
     const cb = b.codes[0]?.code;
@@ -242,8 +272,8 @@ function differ(a: Fact, b: Fact): boolean {
 /**
  * The facts of each event, by the ID of the fact that stands for it (its lead): a fact joins an event only when it
  * states the same event as every fact already in it, so a chain of near matches never joins two different events. The
- * lead is the statement with the most words, the first in date order on a tie, so the line says the most any report
- * says. Every fact not repeated is its own event.
+ * lead is the statement that says the most (words, numbers, abbreviations), the first in date order on a tie. Every
+ * fact not repeated is its own event.
  */
 function repeats(own: readonly Fact[]): Map<string, Fact[]> {
   const events: Fact[][] = [];
@@ -254,24 +284,26 @@ function repeats(own: readonly Fact[]): Map<string, Fact[]> {
   }
   const out = new Map<string, Fact[]>();
   for (const e of events) {
-    const lead = e.reduce((x, y) => (stems(ownWords(y)).size > stems(ownWords(x)).size ? y : x));
+    const lead = e.reduce((x, y) => (said(factWords(y)).size > said(factWords(x)).size ? y : x));
     out.set(lead.id, [lead, ...e.filter((f) => f !== lead)]);
   }
   return out;
 }
 
 /**
- * An event in words: its lead's, then each repeat's words that add something the words before do not say ("pravostranná
- * hemikolektomie" next to "hemikolektomie"), so no report's detail is lost by showing one line.
+ * An event in words: its lead's, then each repeat's words that add anything the words before do not say (a word, a
+ * number, a grade or an abbreviation: "pT3 N1" next to "adenokarcinom"), so no report's detail is lost by showing one
+ * line.
  */
 function eventWords(members: readonly Fact[]): string[] {
   const out = [factWords(members[0]!)];
-  const said = stems(out[0]);
+  const known = said(out[0]!);
   for (const f of members.slice(1)) {
-    const w = stems(ownWords(f));
-    if (subset(w, said)) continue;
-    out.push(factWords(f));
-    for (const x of w) said.add(x);
+    const words = factWords(f);
+    const w = said(words);
+    if (subset(w, known)) continue;
+    out.push(words);
+    for (const x of w) known.add(x);
   }
   return out;
 }
