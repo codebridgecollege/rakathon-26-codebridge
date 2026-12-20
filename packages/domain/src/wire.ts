@@ -318,6 +318,9 @@ export type DocumentPipeline = {
   ai?: AiStatus | null;
   // Why the pipeline does not read the document (migration 0024); null when it does.
   unread_reason?: UnreadReason | null;
+  // Why what was read from the document does not reach the case: "prepared_case", the case runs on prepared data,
+  // which the case merge leaves alone. Null when it does reach the case.
+  left_out?: "prepared_case" | null;
 };
 
 // "Import z NIS" (issue #22): the link a patient row has to a NIS record, and the candidates of a search.

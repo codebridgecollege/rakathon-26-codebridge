@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { introspectWorkflow } from "cloudflare:test";
 import { call, mockFetch, testEnv } from "./helpers";
-import { FAKE_NAME, loadFixture } from "./data";
+import { FAKE_NAME, loadFixture, RUN_A2_ID } from "./data";
 import { sweep } from "../src/scheduled";
 import { allowed } from "@codebridge/domain/roles";
 import { composeCaseRun, publishCaseRun, storeCaseRun } from "../src/store/case-merge";
@@ -112,7 +112,7 @@ beforeEach(async () => {
   // run is compared with them.
   await env.DB.batch([
     env.DB.prepare("UPDATE extraction_runs SET is_current = 0 WHERE case_id = 'NO-A'"),
-    env.DB.prepare("UPDATE extraction_runs SET is_current = 1, schema = 'codebridge.extraction/2' WHERE id = 'run-A'"),
+    env.DB.prepare("UPDATE extraction_runs SET is_current = 1, schema = 'codebridge.extraction/2', input_hashes_json = json_object(?1, ?2) WHERE id = 'run-A'").bind(DOC, SHA),
   ]);
   const lab = (id: string, code: string, value: string, unit: string, range: string, src: string) => ({
     id, key: `lab_result|${code}|draw:10.3.2026 07:25|doc:${DOC}`, kind: "lab_result", subject: "patient",
@@ -240,6 +240,8 @@ describe("ProcessDocumentWorkflow", () => {
     expect(res.body.run).toMatchObject({ state: "done", readability_cs: "špatná", readability_alert_cs: "Dokument je špatně čitelný, vyžádejte lepší kopii.", diff: { same: 1, verify: 1, silent: 0, missing: 0 } });
     expect(res.body.run.label_cs).toMatch(/bez AI/);
     expect(res.body.labs.tests[0].points[0].source).toMatchObject({ doc_id: DOC, page: 1 });
+    // The prepared run rests on this document: nothing is left out.
+    expect(res.body.left_out).toBeNull();
     expect(res.body.diff_points.map((x: { result: string }) => x.result)).toEqual(["same", "verify"]);
     // Step results: ids, counts and codes only.
     // Parts: the split with the printed title and date, our type label where none is printed, readability per part.
@@ -265,6 +267,16 @@ describe("ProcessDocumentWorkflow", () => {
       "dokument zpracován bez AI (čitelnost: špatná; laboratorní hodnoty: 2, k ověření 1; s předem připravenými daty: 1 shodných, 1 k ověření, 0 jinak bez označení)",
       "zobrazil(a) výsledek zpracování dokumentu bez AI",
     ]);
+    // On a case whose current run is prepared data, the merge leaves the case alone: the document says so, unless the
+    // prepared run itself rests on it (an intake's attached uploads).
+    await env.DB.batch([
+      env.DB.prepare("UPDATE extraction_runs SET is_current = 0 WHERE org_id = 'demo-a' AND case_id = 'NO-A'"),
+      env.DB.prepare("UPDATE extraction_runs SET is_current = 1 WHERE org_id = 'demo-a' AND id = ?1").bind(RUN_A2_ID),
+    ]);
+    expect((await get(`/documents/${DOC}/pipeline`)).body.left_out).toBe("prepared_case");
+    // An intake's attached upload is marked "prepared": in the case.
+    await env.DB.prepare("UPDATE documents SET state = 'prepared' WHERE org_id = 'demo-a' AND id = ?1").bind(DOC).run();
+    expect((await get(`/documents/${DOC}/pipeline`)).body.left_out).toBeNull();
     // Outputs live under the org's uploads/, which reset-demo clears.
     const keys = (await env.DOCS.list({ prefix: `org/demo-a/uploads/NO-A/${DOC}/${runId}/` })).objects.map((o) => o.key.split("/").pop());
     expect(keys.sort()).toEqual(["diff.json", "identity.json", "labs.json", "p1.json", "p1.png", "p1.raw.json", "p2.json", "p2.png", "p2.raw.json", "parts.json", "readability.json"]);

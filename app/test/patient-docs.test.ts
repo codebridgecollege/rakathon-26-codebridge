@@ -211,6 +211,25 @@ describe("Dokumenty, the AI part", () => {
   };
   afterEach(() => vi.useRealTimers());
 
+  it("says on the document, and on the case, when what is read never reaches a case on prepared data", async () => {
+    const { w } = mountWith({ run: done, ai: ai({ facts: 2 }), left_out: "prepared_case" });
+    await vi.waitFor(() => expect(w.find("[data-left-out=prepared_case]").exists()).toBe(true));
+    expect(w.get("[data-left-out=prepared_case]").text()).toBe("Do přehledu případu se nepřidá: případ používá předem připravená data a nové čtení je nenahrazuje.");
+    expect(w.get("[data-left-out=prepared_case]").attributes("role")).toBe("alert");
+  });
+
+  it("warns before an upload that a case on prepared data takes no new document into its overview", () => {
+    const s = setupPatient(case10());
+    useSessionStore().me!.features = { pipeline: true, keeps_uploads: false };
+    expect(mountInCase(TabDocuments, s).get('[role="note"]').text()).toBe(
+      "Případ používá předem připravená data. Nově nahrané dokumenty se uloží a přečtou, ale do přehledu, časové osy, laboratoře ani souhrnu se nepřidají.",
+    );
+    // A case the pipeline composed says nothing of the kind.
+    const c = uploadedCase();
+    c.extraction.run = { ...c.extraction.run, producer: "pipeline" };
+    expect(mountInCase(TabDocuments, setupPatient(c)).find('[role="note"]').exists()).toBe(false);
+  });
+
   it("says how many items the AI found, and in red why it did not read a page", async () => {
     const { w } = mountWith({ run: done, ai: ai({ facts: 2, unread_pages: [2], codes: ["budget_org"], reason: "budget" }) });
     await vi.waitFor(() => expect(w.find("[data-ai=done]").exists()).toBe(true));
