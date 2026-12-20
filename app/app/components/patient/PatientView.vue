@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useFluent } from "fluent-vue";
 import { tabHasData, TABS, type Tab } from "@codebridge/domain/case-data";
-import { caseNumber } from "../../lib/lists";
+import { caseNumber, caseRoute } from "../../lib/lists";
 import { inSession, runningSession } from "@codebridge/domain/discussion";
 import { providePatient } from "../../composables/usePatient";
 import { useTabAddress } from "../../composables/useTabAddress";
@@ -91,10 +91,10 @@ onBeforeUnmount(() => {
 
 // Once the data is there, the address names the tab actually shown (a missing or unavailable tab falls back to the
 // first one), so the address stays in step with the view; a click away made meanwhile wins.
-useTabAddress(() => ({ nr: caseNumber(props.file), ready: state.value === "ready", shown: current.value, asked: props.tab }));
+useTabAddress(() => ({ nr: caseNumber(props.file) ?? "", ready: state.value === "ready", shown: current.value, asked: props.tab }));
 
 function openTab(t: Tab) {
-  void router.push({ name: "patient", params: { nr: caseNumber(props.file), tab: t } });
+  void router.push(caseRoute(props.file, t));
 }
 function backToList() {
   void router.push("/patients");

@@ -227,7 +227,13 @@ export async function storeCaseRun(env: Env, org: string, caseId: string, who: V
   // The drafted MDT question goes onto the case with the run that holds it (stream E): only for a case without an
   // explicit question, never over what a doctor confirmed or edited. Only when the brief step ran: a run made without
   // the model has no draft, and must not clear one made earlier.
-  if (withQuestion) queueQuestionDraft(t, final, (doc) => `${doc}.pdf`);
+  if (withQuestion) {
+    // The question box names each passage's document by its own file name, looked up rather than made from the ID.
+    const names = new Map(
+      (await orgStmt(db, org, "SELECT id, file_name FROM documents WHERE org_id = ?org AND id IN (SELECT value FROM json_each(?1))", JSON.stringify(docIds)).all<{ id: string; file_name: string }>()).results.map((r) => [r.id, r.file_name]),
+    );
+    queueQuestionDraft(t, final, (doc) => names.get(doc) ?? null);
+  }
   // The case list's "nezpracováno" ends once the case has a run with documents or NIS records.
   const withNis = c.nis_import !== null;
   t.run("UPDATE cases SET processing_level = ?1 WHERE org_id = ?org AND id = ?2 AND processing_level <> 'full'", docIds.length || withNis ? "partial" : "none", caseId);

@@ -11,6 +11,7 @@ import SourceViewer from "../app/components/patient/SourceViewer.vue";
 import { useOverlayStore, type SourceOverlay } from "../app/stores/overlay";
 import { useSourceStore } from "../app/stores/source";
 import { usePatientViewStore } from "../app/stores/patientView";
+import { useToastStore } from "../app/stores/toast";
 import { deferred } from "./helpers";
 import { mountInCase, setupPatient } from "./patient";
 
@@ -57,7 +58,7 @@ async function openViewer(page: number | string = 4, quote: string | undefined =
     setup() {
       const { $t } = useFluent();
       const ov = useOverlayStore();
-      open = (p, q) => useSourceStore().openSource((id, a) => $t(id, a), { page: p, quote: q }, "10_pacient.pdf");
+      open = (p, q) => useSourceStore().openSource((id, a) => $t(id, a), { doc: "10_pacient", page: p, quote: q }, "10_pacient.pdf");
       return () => (ov.current?.kind === "source" ? h(SourceViewer, { o: ov.current as SourceOverlay }) : null);
     },
   });
@@ -72,6 +73,45 @@ async function openViewer(page: number | string = 4, quote: string | undefined =
 const btn = (w: Awaited<ReturnType<typeof openViewer>>["w"], text: string) => w.findAll("button").find((b) => b.text() === text)!;
 
 describe("source viewer", () => {
+  it("opens a source that names only a file by that file's stored document, found in the case's document list", async () => {
+    const up = (n: number) => reply(n, { file: "Ambulantní zpráva (2).pdf", document_id: "up-77", image: `/api/documents/up-77/pages/${n}/image`, redacted: null, of: 1, pages: PAGES.slice(0, 1) });
+    const s = setupPatient({ extraction: null, routes: { "/documents/up-77/pages/1": up(1) }, documents: [{ id: "up-77", file: "Ambulantní zpráva (2).pdf", page_count: 1, note_cs: null, parts: [] }] });
+    let open!: () => Promise<void>;
+    const Host = defineComponent({
+      setup() {
+        const { $t } = useFluent();
+        const ov = useOverlayStore();
+        open = () => useSourceStore().openSource((id, a) => $t(id, a), { file: "Ambulantní zpráva (2).pdf", page: 1 }, "10_pacient.pdf");
+        return () => (ov.current?.kind === "source" ? h(SourceViewer, { o: ov.current as SourceOverlay }) : null);
+      },
+    });
+    const w = mountInCase(Host, s);
+    await open();
+    await flushPromises();
+    await nextTick();
+    expect(w.get(".pgimg img").attributes("src")).toBe("/api/documents/up-77/pages/1/image");
+  });
+
+  it("says a source cannot be shown, and opens nothing, when its file is not one of the case's documents", async () => {
+    // No document ID, and a file name the case's document list does not hold: nothing is guessed from the name.
+    const s = setupPatient({ routes: routes() });
+    let open!: () => Promise<void>;
+    const Host = defineComponent({
+      setup() {
+        const { $t } = useFluent();
+        const ov = useOverlayStore();
+        open = () => useSourceStore().openSource((id, a) => $t(id, a), { file: "zprava.pdf", page: 1 }, "10_pacient.pdf");
+        return () => (ov.current?.kind === "source" ? h(SourceViewer, { o: ov.current as SourceOverlay }) : null);
+      },
+    });
+    const w = mountInCase(Host, s);
+    await open();
+    await flushPromises();
+    expect(w.find("aside.drawer").exists()).toBe(false);
+    expect(useToastStore().items.map((x) => (x.msg as { text?: string }).text)).toContain("Stránky tohoto dokumentu nejsou uložené, původní dokument proto nelze zobrazit.");
+    expect(s.calls.some((c) => c.url.includes("/pages/"))).toBe(false);
+  });
+
   it("opens an uploaded document by its ID, not by its file name, and switches its pages by that ID", async () => {
     // An upload is stored as "up-<uuid>" under the uploader's own file name, so the ID cannot be derived from the name.
     const up = (n: number) => reply(n, { file: "zprava.docx", document_id: "up-1234", doc_title: "Ambulantní zpráva", image: `/api/documents/up-1234/pages/${n}/image`, of: 2, redacted: null, pages: PAGES.slice(0, 2) });
@@ -245,7 +285,7 @@ describe("source viewer", () => {
       setup() {
         const { $t } = useFluent();
         const ov = useOverlayStore();
-        void useSourceStore().openSource((id, a) => $t(id, a), { page: 4, quote: QUOTE }, "10_pacient.pdf");
+        void useSourceStore().openSource((id, a) => $t(id, a), { doc: "10_pacient", page: 4, quote: QUOTE }, "10_pacient.pdf");
         return () => (ov.current?.kind === "source" ? h(SourceViewer, { o: ov.current as SourceOverlay }) : null);
       },
     });

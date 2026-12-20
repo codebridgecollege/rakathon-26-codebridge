@@ -239,7 +239,7 @@ describe("ProcessDocumentWorkflow", () => {
     const res = await get(`/documents/${DOC}/pipeline`);
     expect(res.body.run).toMatchObject({ state: "done", readability_cs: "špatná", readability_alert_cs: "Dokument je špatně čitelný, vyžádejte lepší kopii.", diff: { same: 1, verify: 1, silent: 0, missing: 0 } });
     expect(res.body.run.label_cs).toMatch(/bez AI/);
-    expect(res.body.labs.tests[0].points[0].source).toMatchObject({ doc_id: DOC, file: `${DOC}.pdf`, page: 1 });
+    expect(res.body.labs.tests[0].points[0].source).toMatchObject({ doc_id: DOC, page: 1 });
     expect(res.body.diff_points.map((x: { result: string }) => x.result)).toEqual(["same", "verify"]);
     // Step results: ids, counts and codes only.
     // Parts: the split with the printed title and date, our type label where none is printed, readability per part.

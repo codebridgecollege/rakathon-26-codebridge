@@ -57,13 +57,14 @@ export type IntakeHint = {
   ready: boolean;
 };
 
-// The hint for a referral and its uploaded file names; null when the referral is not for the demo patient.
-export function intakeHint(form: { nf0: string; nf1: string; nf2: string }, fileNames: string[], listedFiles: string[], demo = INTAKE_DEMO): IntakeHint | null {
+// The hint for a referral and its uploaded file names; null when the referral is not for the demo patient. `listedRcs`:
+// the birth numbers of the listed patients, which tell whether the demo patient is in the list already.
+export function intakeHint(form: { nf0: string; nf1: string; nf2: string }, fileNames: string[], listedRcs: (string | null)[], demo = INTAKE_DEMO): IntakeHint | null {
   const rc = rcKey(form.nf2.trim());
   if (!rc || rc !== rcKey(demo.rc)) return null;
   const names = new Set(fileNames);
   const nameOk = nameKey([form.nf0, form.nf1].join(" ")) === nameKey(demo.name);
-  const exists = listedFiles.includes(`${demo.folder}.pdf`);
+  const exists = listedRcs.some((r) => !!r && rcKey(r) === rc);
   const missing = demo.uploads.filter((u) => !names.has(u));
   return { demo, nameOk, exists, missing, have: demo.uploads.filter((u) => names.has(u)), ready: nameOk && !exists && !missing.length };
 }

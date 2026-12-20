@@ -29,14 +29,6 @@ const overlay = useOverlayStore();
 const nr = computed(() => String(route.params.nr ?? ""));
 const tab = computed(() => (route.params.tab ? String(route.params.tab) : null));
 const row = computed(() => patients.byRoute(nr.value) ?? null);
-// An old address (/patient/10/labs) shows the case number instead, with the same tab; replaced, so Back skips it.
-watch(
-  () => row.value?.caseNo,
-  (caseNo) => {
-    if (caseNo && caseNo !== nr.value) void router.replace({ name: "patient", params: { nr: caseNo, tab: tab.value ?? undefined } });
-  },
-  { immediate: true },
-);
 const errorMsg = computed(() => {
   const e = session.error;
   return e ? (e.message_cs ?? $t(e.message_id ?? "api-error-request-failed")) : "";

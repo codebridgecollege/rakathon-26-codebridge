@@ -93,7 +93,7 @@ describe("composeBrief", () => {
     const draftOf = async () => env.DB.prepare("SELECT question_draft, question_kind, question_basis_json FROM cases WHERE org_id = 'demo-a' AND id = 'NO-A'").first<Record<string, string | null>>();
     const queue = async () => {
       const t = new Tx(env.DB, actor, { requestId: null, epoch: null });
-      queueQuestionDraft(t, r, (doc) => `${doc}.pdf`);
+      queueQuestionDraft(t, r, () => "zpráva A.pdf");
       await t.commit();
     };
     // NO-A has an explicit question: the draft is not written.
@@ -103,7 +103,7 @@ describe("composeBrief", () => {
     await queue();
     const row = (await draftOf())!;
     expect(row.question_draft).toBe("Jaký postup doporučuje seminář?");
-    expect(JSON.parse(row.question_basis_json!)).toEqual([{ role: "purpose", quote: expect.any(String), source: { file: "A_pacient.pdf", page: expect.any(Number) } }]);
+    expect(JSON.parse(row.question_basis_json!)).toEqual([{ role: "purpose", quote: expect.any(String), source: { file: "zpráva A.pdf", doc: "A_pacient", page: expect.any(Number) } }]);
     // A doctor confirms it; a later run's other draft does not replace the confirmed text.
     await env.DB.prepare("INSERT INTO question_confirmations (org_id, case_id, text, by_user_id, by_name, at) VALUES ('demo-a','NO-A',?1,'d2p1','MUDr. Test','2026-10-19T10:00:00.000Z')").bind(row.question_draft).run();
     r.question_draft = { ...r.question_draft, text: "Jiná otázka?" };
@@ -116,7 +116,7 @@ describe("composeBrief", () => {
     await env.DB.prepare("UPDATE cases SET question_explicit = 0, question_text = NULL, question_draft = 'Stará otázka?' WHERE org_id = 'demo-a' AND id = 'NO-A'").run();
     const queue = async (r: typeof RUN_A2) => {
       const t = new Tx(env.DB, actor, { requestId: null, epoch: null });
-      queueQuestionDraft(t, r, (doc) => `${doc}.pdf`);
+      queueQuestionDraft(t, r, () => "zpráva A.pdf");
       await t.commit();
     };
     const draftNow = async () => (await env.DB.prepare("SELECT question_draft FROM cases WHERE org_id = 'demo-a' AND id = 'NO-A'").first<{ question_draft: string | null }>())!.question_draft;

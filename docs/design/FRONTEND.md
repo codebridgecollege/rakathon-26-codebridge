@@ -391,9 +391,11 @@ the old page. Where it differs from the old page or the plan:
 
 - **Routes.** A case's address is its case number, the one people see and unique within the org:
   `/patient/NO-010/labs` and `/patient/NO-010` both reach the screen; a missing or unavailable tab is replaced by
-  the first one the case shows. An address from before the case number named the source file without
-  `_pacient.pdf` (`/patient/10/labs`, or `/patient/112_novy.pdf` for an intake case); it still opens its case, and
-  the page replaces the address with the case number (`stores/patients.ts` `byRoute`).
+  the first one the case shows. An address that names no case number opens the patient list. Nothing reads a case or
+  a document from a file name: file names are whatever the hospital or the uploader chose (Juro, 2026-12-20). The
+  list still files each case under a key (`PatientRow.file`, `cases.source_file`): the seeded case's PDF name, or
+  for a case made by "Nový pacient" its case number. A source opens by its document ID (`SourceRef.doc`); one
+  without it is matched by file name in the case's stored documents (`stores/source.ts`).
 - **Case data in the view's shape** comes from `fromExtraction()` in `packages/domain/src/case-data.ts`, computed
   from the cases store's raw reply; the guideline layer lives in the store's case entry, as in the template.
 - **Saved prognosis from the API.** The old page embedded the saved study search; the app reads

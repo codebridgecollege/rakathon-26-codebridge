@@ -40,7 +40,7 @@ function onSettled(since: string | null) {
     <div class="row spread"><h2>{{ $t("patient-upload-heading", { id: p?.id ?? "" }) }}</h2><button class="btn small" @click="overlay.close()">{{ $t("patient-close") }}</button></div>
     <CaseUploads v-if="p" :case-ref="{ file: p.file, id: p.id }" :locked="!canUpload" phone-target="documents">
       <template #pipeline="{ doc }">
-        <div v-if="pipelineOn && doc?.content_stored && !doc.unread_reason && canUpload && doc.state !== 'prepared'" style="flex-basis:100%"><DocPipeline :file="`${doc.id}.pdf`" @settled="onSettled" /></div>
+        <div v-if="pipelineOn && doc?.content_stored && !doc.unread_reason && canUpload && doc.state !== 'prepared'" style="flex-basis:100%"><DocPipeline :doc-id="doc.id" @settled="onSettled" /></div>
       </template>
     </CaseUploads>
   </div>

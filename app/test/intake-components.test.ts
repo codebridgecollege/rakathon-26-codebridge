@@ -179,7 +179,8 @@ describe("formats and the demo descriptor", () => {
     expect(intakeHint(form, [], [])).toMatchObject({ nameOk: true, ready: false, missing: INTAKE_DEMO.uploads });
     expect(intakeHint({ ...form, nf0: "Jana" }, INTAKE_DEMO.uploads, [])).toMatchObject({ nameOk: false, ready: false });
     expect(intakeHint(form, INTAKE_DEMO.uploads, [])).toMatchObject({ ready: true, missing: [] });
-    expect(intakeHint(form, INTAKE_DEMO.uploads, ["S02_pacient.pdf"])).toMatchObject({ exists: true, ready: false });
+    expect(intakeHint(form, INTAKE_DEMO.uploads, [null, "585614/4019"])).toMatchObject({ exists: true, ready: false });
+    expect(intakeHint(form, INTAKE_DEMO.uploads, ["111111/1111"])).toMatchObject({ exists: false, ready: true });
     expect(intakeHint({ ...form, nf2: "111111/1111" }, [], [])).toBeNull();
   });
 });

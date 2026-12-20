@@ -108,8 +108,8 @@ describe("intake on the server (step 6)", () => {
   it("picks the fixture most uploads came from and the case ID", () => {
     expect(intakeFixtureOf([...docs, { id: "x", sha256: "y", fixture_id: "S01", file_name: "y" }])).toBe("S02");
     expect(intakeFixtureOf([])).toBeNull();
-    expect(intakeCaseId("S02", false, 101)).toEqual({ id: "NO-S02", file: "S02_pacient.pdf" });
-    expect(intakeCaseId("S02", true, 101)).toEqual({ id: "NO-101", file: "101_novy.pdf" });
+    expect(intakeCaseId("S02", false, 101)).toEqual({ id: "NO-S02", file: "NO-S02" });
+    expect(intakeCaseId("S02", true, 101)).toEqual({ id: "NO-101", file: "NO-101" });
     expect(samePerson({ full_name: "A B", birth_number: null }, { full_name: "A B", birth_number: null })).toBe(false);
   });
 

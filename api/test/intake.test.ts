@@ -112,7 +112,7 @@ describe("intake with every fixture document and the matching person", () => {
   it("is hidden while open, then attaches the prepared data with references to the uploaded files", async () => {
     const s = await startIntake();
     expect(s.status).toBe(200);
-    expect(s.body.data).toMatchObject({ case_id: "NO-FX", file: "FX_pacient.pdf", intake: true });
+    expect(s.body.data).toMatchObject({ case_id: "NO-FX", file: "NO-FX", intake: true });
     expect(s.body.state).toEqual({});
     // Hidden from the list, the workflow and anyone but its creator; no change but uploads.
     expect((await get("/patients", "coord")).body.patients.map((p: { id: string }) => p.id)).not.toContain("NO-FX");

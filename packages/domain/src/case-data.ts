@@ -10,8 +10,8 @@ import { fromRun, type DocInfo, type RunView } from "./run-view";
 // `part` names the logical document inside the file ("10_pacient/p1"), when the run gives it.
 // `nis` instead of a page: the fact rests on a record in the NIS (the "záznam z NIS" panel shows it).
 export type NisRef = { system: string; resource: string; version: string | null; last_updated: string | null };
-// `doc` is the stored document's ID: an upload is named by its ID ("up-..."), not by its file name, so the viewer opens
-// it by `doc`. A reference without `doc` (a seeded PDF, an older run) is opened by its file name.
+// `doc` is the stored document's ID, which the viewer opens; `file` is the document's own file name, for display. A
+// reference without `doc` (an identity or name note from the seed) is matched by file name in the case's document list.
 export type SourceRef = { file?: string; doc?: string; page: number | string; quote?: string; part?: string | null; nis?: NisRef };
 
 // The extraction's items carry many optional fields; the views read them by name. Typed loosely on purpose: the
@@ -158,10 +158,10 @@ export function docTitle(r: SourceRef, docsOf: (file: string) => CaseData["docum
   const f = r.file || fallbackFile;
   const docs = docsOf(f)?.documents || [];
   // The part the source names wins: two parts may share a page (the lab sheet on page 3 of the outpatient report).
-  const d = (r.part && docs.find((x) => x.part_id === r.part)) || docs.find((x) => (!x.file || x.file === f) && (x.pages || []).includes(Number(r.page)));
+  const onPage = (x: DocumentInfo) => (x.pages || []).includes(Number(r.page));
+  const d =
+    (r.part && docs.find((x) => x.part_id === r.part)) ||
+    (r.doc && docs.find((x) => x.document_id === r.doc && onPage(x))) ||
+    docs.find((x) => (!x.file || x.file === f) && onPage(x));
   return d ? d.title_cs : (r.file ?? f);
 }
-
-// The document id of a seeded source file (the seed names documents by file without ".pdf"). Uploads have their own
-// IDs, so a reference to one carries `doc` instead.
-export const docIdOf = (file: string) => String(file).replace(/\.pdf$/i, "");

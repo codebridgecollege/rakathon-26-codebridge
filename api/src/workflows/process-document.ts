@@ -246,9 +246,7 @@ export class ProcessDocumentWorkflow extends WorkflowEntrypoint<Env, ProcessDocu
             pages.push({ n: k, text: rec.text, layer_text: raw.layer_text, readability_level: rec.readability.level, words: rec.words, engine: rec.engine, doc_id: p.docId });
           }
           const l = await kit(() => pageReader.labs(this.env, poolInstance(p.caseId), p.docId, pages));
-          // Sources name the uploaded file, so the source view opens the page the value was read from.
-          const withFile = JSON.parse(JSON.stringify(l).replaceAll(`"doc_id":${JSON.stringify(p.docId)}`, `"doc_id":${JSON.stringify(p.docId)},"file":${JSON.stringify(`${p.docId}.pdf`)}`)) as Labs;
-          await putJson(this.env, `${run.output_prefix}labs.json`, withFile);
+          await putJson(this.env, `${run.output_prefix}labs.json`, l);
           // A test's points hold one slot per draw, null where the test was not measured in that draw.
           const points = l.tests.reduce((s, t) => s + t.points.filter((x) => x).length, 0);
           const unclear = l.tests.reduce((s, t) => s + t.points.filter((x) => x && x.certainty !== "documented").length, 0);

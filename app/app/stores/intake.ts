@@ -95,7 +95,7 @@ export const useIntakeStore = defineStore("intake", () => {
   }
 
   const hint = computed<IntakeHint | null>(() =>
-    demo.value ? demo.value.intakeHint(form, files.value.map((f) => f.name), usePatientsStore().rows.map((r) => r.file), demo.value.INTAKE_DEMO) : null,
+    demo.value ? demo.value.intakeHint(form, files.value.map((f) => f.name), usePatientsStore().rows.map((r) => r.rc), demo.value.INTAKE_DEMO) : null,
   );
   const dupRow = computed(() => (dup.value ? usePatientsStore().byFile(dup.value) ?? null : null));
 

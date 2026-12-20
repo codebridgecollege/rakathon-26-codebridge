@@ -25,9 +25,10 @@ test("case 10 shows all eight tabs and a click selects one", async ({ app }) => 
   await expect(app.page).toHaveURL(/^[^#]*\/patient\/NO-010\/anamnesis$/);
 });
 
-test("an address from before the case number opens its case and shows the case number instead", async ({ app }) => {
-  await openCase(app, "10", "labs", /Poláček Daniel/);
-  await expect(app.page).toHaveURL(/^[^#]*\/patient\/NO-010\/labs$/);
+test("an address that names no case number opens the patient list, not a case guessed from a file name", async ({ app }) => {
+  // "10" is part of the seeded case's key (10_pacient.pdf); the address names cases by number only.
+  await app.open("patient/10/labs");
+  await expect(app.page).toHaveURL(/\/patients$/);
 });
 
 test("the synthetic patient lists every tab, and one its data does not support says there is not enough data", async ({ app }) => {
