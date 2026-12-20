@@ -47,6 +47,11 @@ def png_size_bytes(head: bytes) -> tuple[int, int]:
     return struct.unpack(">II", head[16:24])
 
 
+def spaced(s: str) -> str:
+    """The text with only its spaces between two digits kept: what spacing can change in a value."""
+    return re.sub(r"(?<!\d)\s+|\s+(?!\d)", "", s)
+
+
 def norm(tok: str) -> str:
     """Compare tokens without case, punctuation at the edges, or Markdown markup."""
     tok = tok.strip("*#|_`[](){}.,;:!?\"'„“").lower()
@@ -222,6 +227,11 @@ def classify(P: _Pair, vi, wj, final):
                     out.append(P.item(r, [], P.primary_only))
         elif op == "replace" and len(V) <= 4 and len(W) <= 4:
             vs, ts = " ".join(vtoks[i][0] for i in V), " ".join(P.stoks[j]["t"] for j in W)
+            # Only the spacing differs ("24 x 19 mm" read as "24x 19 mm"): the same characters, so no value or
+            # negation changed and nothing needs checking. A space between two digits counts: "1 5 mm" against
+            # "15 mm" is another value.
+            if spaced(" ".join(norm(vtoks[i][0]) for i in V)) == spaced(" ".join(norm(P.stoks[j]["t"]) for j in W)):
+                continue
             if P.risky(vs + " " + ts) and not same_unit(norm(vs), norm(ts)):
                 out.append(P.item(V, W, "disagree"))
             elif P.negations and negation_pair(vs, ts):

@@ -590,6 +590,12 @@ export interface BriefSentence {
   text: string;
   /** The facts the sentence states; a sentence with none is dropped. */
   facts: string[];
+  /**
+   * Set on a sentence the brief step wrote itself, from one key finding's own words (withKeyFindings), because the
+   * model's sentences did not state the newest imaging or disease status. True when that finding is not verified (and
+   * no doctor confirmed it): the view marks the sentence "ověřit". Absent on the model's sentences.
+   */
+  key_finding?: { verify: boolean };
 }
 
 export interface MadeBy {

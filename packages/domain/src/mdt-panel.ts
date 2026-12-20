@@ -6,7 +6,7 @@ import { refAt, type CaseData, type Item, type SourceRef } from "./case-data";
 import { timelineSorted, vitalsOf } from "./case-view";
 
 // item: the extraction's fact or event, for its certainty marks (Marks.vue).
-export type PanelEvent = { key: number; date: string | null; title: string; planned: boolean; negated: boolean; source: SourceRef | undefined; item: Item };
+export type PanelEvent = { key: number; date: string | null; report_date: string | null; title: string; planned: boolean; negated: boolean; source: SourceRef | undefined; item: Item };
 export type PanelFact = { text: string; note: string; negated: boolean; source: SourceRef | undefined; item: Item };
 
 const EXAMS = new Set(["imaging", "pathology", "laboratory"]);
@@ -43,18 +43,15 @@ export function mdtPanelOf(cd: CaseData | null | undefined): MdtPanel {
   const rec = cd?.record ?? null;
   if (!cd || !rec) return { ps: null, exams: null, treatments: null, course: null, contraindications: null, comorbidities: null, allergies: null };
   const ecog = vitalsOf((rec.status_praesens?.items ?? []) as Item[]).ecog as Item | null;
-  const events = rec.timeline?.length
-    ? timelineSorted(rec.timeline)
-        .slice()
-        .reverse()
-        // timelineSorted puts undated events last; reversed they would lead, so they go back to the end.
-        .sort((a, b) => (a.date_sort ? 0 : 1) - (b.date_sort ? 0 : 1))
-    : null;
+  // Newest first; the undated ones after them in timelineSorted's own order (newest report first), so an older
+  // report's plans never lead the current ones.
+  const sorted = rec.timeline?.length ? timelineSorted(rec.timeline) : null;
+  const events = sorted ? [...sorted.filter((e) => e.date_sort).reverse(), ...sorted.filter((e) => !e.date_sort)] : null;
   const pick = (cats: Set<string>) =>
     events
       ? events
           .filter((e) => cats.has(e.category))
-          .map((e) => ({ key: e.i, date: e.date ?? null, title: e.title_cs, planned: e.status === "planned", negated: !!e.negation_label, source: e.source, item: e }))
+          .map((e) => ({ key: e.i, date: e.date ?? null, report_date: e.report_date ?? null, title: e.title_cs, planned: e.status === "planned", negated: !!e.negation_label, source: e.source, item: e }))
       : null;
   const a = rec.anamnesis;
   const imaging = pick(new Set(["imaging"]))?.slice(0, COURSE_IMAGING) ?? [];

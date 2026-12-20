@@ -20,6 +20,23 @@ describe("MDT side panel", () => {
     expect(p.course?.map((e) => e.title)).toEqual(["Seminář", "CT 4", "CT 3", "CT 2", "Operace"]);
   });
 
+  it("lists undated lines after the dated ones, newest report first, with their report's date", () => {
+    const p = mdtPanelOf(
+      caseWith({
+        timeline: [
+          { date: null, date_sort: null, report_date: "8.1.2026", report_date_sort: "2026-01-08", category: "imaging", title_cs: "MR z ledna", text_cs: "", status: "planned" },
+          { date: "29.9.2026", date_sort: "2026-09-29", category: "imaging", title_cs: "MR", text_cs: "" },
+          { date: null, date_sort: null, report_date: "6.10.2026", report_date_sort: "2026-10-06", category: "imaging", title_cs: "PET/CT z října", text_cs: "", status: "planned" },
+        ] as never,
+      }),
+    );
+    expect(p.exams?.map((e) => [e.title, e.report_date])).toEqual([
+      ["MR", null],
+      ["PET/CT z října", "6.10.2026"],
+      ["MR z ledna", "8.1.2026"],
+    ]);
+  });
+
   it("splits the timeline into exams and treatment, newest first, undated last, and keeps partial dates", () => {
     const p = mdtPanelOf(
       caseWith({

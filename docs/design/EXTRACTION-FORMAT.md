@@ -246,7 +246,7 @@ changes between runs, their link breaks.
 | `lab_result` | code (or name as written), draw date and time as written, requisition number if any, document. When two values of one run share all of that and no requisition names the draw (for example no draw date, the same date without a time, or the same garbled reading), each also takes a hash of its quoted passages (`src:7e986229`), so they do not depend on a "#2" a re-read value could swap. A lone value keeps the key without its quote, so a re-read quote does not cost it its ID. Two values quoted by the same passage (one table row holding both draws) still get "#2". The trade-off: a value of such a pair whose quote is re-read ("9,5" read as "9,8") gets a new ID, and its confirmation shows as missing instead of moving to the other draw |
 | `diagnosis` | code or normalised text, disease status, date |
 | `medication` | drug, period start (a dose change starts a new medication fact with its own start, so "Prednison 1 mg/kg/den" and "Prednison 0,5 mg/kg od 12.5.2023" are two facts); for an entry with no start, also the sorted set of document parts it is quoted from (`part:10_pacient/p0`; a source without a part counts as its document, a NIS source as its record), so the same drug listed undated in two reports gives two facts instead of a merge or a "#2". A part ID (`<document>/p<n>`) is stable only while the file is split into parts the same way: a re-split, or a source gaining a part or a further part (an identical entry repeated at a later visit, kept as a further source), changes the key, and the fact keeps its ID only through the matcher's similarity step, which refuses an ambiguous match |
-| `systemic_therapy` | drug or regimen, line, start; for an entry with no start (an anticancer drug in a medication list), also the document part it is listed in, as for `medication` |
+| `systemic_therapy` | drug or regimen, line (only as the quote writes it: "2. linie", "druhá linie"; otherwise null), start; for an entry with no start (an anticancer drug in a medication list), also the document part it is listed in, as for `medication` |
 | `stage` | stage kind, date |
 | `imaging`, `procedure`, `histology` | type and region, date |
 | `request`, `plan` | what, date as written |
@@ -512,6 +512,17 @@ partial brief from reading as complete:
 - `brief_unverified_withheld` lists the facts of its kinds that are not verified, findings first;
 - `brief_sentences_dropped` gives the count of dropped sentences and the facts they named.
 
+**Key findings in the brief** (`withKeyFindings`). When the run has a brief, the brief step adds after the model's
+sentences one for each of the newest imaging facts and the newest diagnoses with a disease status (the facts of the
+latest date of each, a finding two reports restate counted once, unreadable or conflicting facts never, at most three)
+that no kept sentence states: the fact's own words with its date ("29.9.2026: MR mozek: další progrese
+…"), never reworded, pointing at that fact. Such a sentence carries `"key_finding": { "verify": … }`; `verify` is true
+when the fact is not verified and no doctor confirmed it, and the view then adds "(ověřit)". It exists because the
+model only sees verified facts: on synthetic patient S01 the MR that showed progression was marked for checking, and
+the brief ended with the chemotherapy cycles. The withheld alert still lists such a fact. Each added sentence passes
+the backing check like the model's, or is not added. The mark is set when the brief is composed, so a confirmation
+withdrawn later shows at the next case merge.
+
 Each alert's subject names its set of facts, so a newly withheld finding is a new alert that no earlier
 acknowledgement covers. Without a brief (no model, no verified fact, or a refusal a retry cannot change, such as the
 budget), the run is stored with neither alert.
@@ -686,7 +697,7 @@ anything that rests on a fact the payload does not hold.
 | Diagnosis headline | `diagnosis` + `histology` + `stage` facts, the stage shown with its kind and date ("pT2a pN1 M0, patologické stadium při diagnóze, 2.6.2022") |
 | Oncology lines | `views.onco_lines` when the run has it; otherwise one line per `procedure`, `systemic_therapy`, `radiotherapy`, `imaging`, `metastasis`, `decision`, `plan` fact, by date, with its `note` |
 | Other diagnoses | `views.other_diagnoses` when the run has it; otherwise the non-primary `diagnosis` facts and the `comorbidity` facts |
-| Timeline | `views.timeline` when the run has it; otherwise every dated fact of an event kind (the oncology kinds, `histology`, `diagnosis`, `request`, `visit`), by `date.sort`; undated under "Bez data"; `plan` and `request` facts marked as planned or requested; `visit` facts as their own entries (a visit or a stay, with its end when given), marked planned when planned |
+| Timeline | `views.timeline` when the run has it; otherwise every dated fact of an event kind (the oncology kinds, `histology`, `diagnosis`, `request`, `visit`), by `date.sort`; undated under "Bez data", each with the date of the report it is quoted from (the newest of its document parts' dates, shown as "Bez data, ze zprávy 8.1.2026", never as the event's date) and ordered newest report first, so an older report's plans never sit among the current ones; `plan` and `request` facts marked as planned or requested; `visit` facts as their own entries (a visit or a stay, with its end when given), marked planned when planned |
 | Labs | `lab_result` facts grouped by code into series with `value_numeric`. Every case can show a trend, and a single value shows as a table row. |
 | Anamnesis | `comorbidity`, `medication`, `contraindication`, `allergy`, `risk_factor`, `family_history` facts, each section with its check. A check that found facts of its kind none of which the section lists (the risk-factor check behind both abusus and EA) shows that section as nothing found. A negated fact whose text does not say the negation carries a negation label, here and in every other view part. |
 | Current state | `vital_sign`, `performance_status`, `exam_finding`, `symptom` facts (and a clinically excluded metastasis) of one exam, grouped by kind; no more matching of Czech label strings. The exam is the document part holding the most undated state findings (the current exam's findings carry no date of their own, an older exam quoted beside them does), else the part of the latest dated ones; that part's `visit` fact names it. Known limit: when a producer dates the current exam, an older part with undated findings wins; a producer-marked current visit would replace this rule (OPEN_QUESTIONS.md). |

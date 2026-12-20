@@ -312,6 +312,122 @@ describe("checks found by review", () => {
   });
 });
 
+// The checks narrowed after synthetic patient S01 (2026-12-20): each kept its real catches, which the second half of
+// every test shows, and lost a false one that kept the progression out of the brief.
+describe("checks narrowed after S01", () => {
+  const MR = "MR mozku 4.12.2025: malé sytící se reziduum v zadním okraji resekční dutiny do 8 mm, bez nových ložisek";
+
+  it("does not take 'zadní' (posterior) for 'žádný', and still sees 'žádné' and 'bez'", async () => {
+    const r = await build(
+      [
+        fact({ kind: "imaging", status: "done", quote: "MR mozku 4.12.2025: malé sytící se reziduum v zadním okraji resekční dutiny do 8 mm", text: "Malé sytící se reziduum v zadním okraji resekční dutiny do 8 mm", modality: "MR" }),
+        fact({ kind: "imaging", status: "done", quote: "CT 3.2.2026: žádné nové ložisko jater", text: "nové ložisko jater", modality: "CT" }),
+        fact({ kind: "imaging", status: "done", quote: MR, text: "nová ložiska", modality: "MR" }),
+      ],
+      [page(1, `${P1}\n${MR}\nCT 3.2.2026: žádné nové ložisko jater`)],
+    );
+    expect(r.facts[0]).toMatchObject({ certainty: "clear" });
+    expect(r.facts[1]).toMatchObject({ certainty: "verify", certainty_reason: { code: "negation_unclear" } });
+    expect(r.facts[2]).toMatchObject({ certainty: "verify", certainty_reason: { code: "negation_unclear" } });
+  });
+
+  it("takes a marker result's 'negativní' as its measured value, and still marks a finding quoted next to a negation", async () => {
+    const Q = "Histologie 9.12.2025: adenokarcinom plic, PD-L1 TPS 60 %, ALK negativní, ROS1 negativní";
+    const r = await build(
+      [
+        fact({ kind: "histology", quote: Q, text: "ALK negativní" }),
+        // No word of four letters: found by its own text, so the neighbouring "ALK negativní" is not its own.
+        fact({ kind: "histology", quote: Q, text: "PD-L1 TPS 60 %" }),
+        fact({ kind: "histology", quote: "Histologie 9.12.2025: bez průkazu malignity", text: "adenokarcinom", tumour_type: "adenokarcinom" }),
+      ],
+      [page(1, `${P1}\n${Q}\nHistologie 9.12.2025: bez průkazu malignity`)],
+    );
+    expect(r.facts.map((f) => f.certainty)).toEqual(["clear", "clear", "verify"]);
+    expect(r.facts[2]!.certainty_reason?.code).toBe("negation_unclear");
+  });
+
+  it("does not doubt a fact for a code printed on the report's other page, and still marks a code no page prints", async () => {
+    const p1 = page(1, `${P1}\nDiagnózy: C71.1 Zhoubný novotvar čelního laloku`);
+    const p2 = page(2, "Zhodnocení: Progrese GBM dle RANO 9/2026 po ukončení adjuvantního temozolomidu.");
+    const kept = await build([fact({ part: 2, quote: "Progrese GBM dle RANO 9/2026", text: "Progrese glioblastomu dle RANO", code: "C71.1" })], [p1, p2]);
+    // The code stays with the diagnosis line on page 1; the conclusion on page 2 keeps its certainty without it.
+    expect(kept.facts[0]).toMatchObject({ certainty: "clear", codes: [] });
+    const made = await build([fact({ part: 2, quote: "Progrese GBM dle RANO 9/2026", text: "Progrese glioblastomu dle RANO", code: "C71.9" })], [p1, p2]);
+    expect(made.facts[0]).toMatchObject({ certainty: "verify", codes: [], certainty_reason: { code: "code_not_in_text" } });
+  });
+
+  it("keeps a line of treatment only when the quote writes it", async () => {
+    const Q1 = "Adjuvantní temozolomid 150 mg/m2 D1-5 á 28 dní, 6 cyklů";
+    const Q2 = "Od 3.11.2026 lomustin ve 2. linii";
+    const Q3 = "Druhá linie: lomustin 110 mg/m2";
+    const r = await build(
+      [
+        // "mg/m2" holds a 2: the model's line 2 for an adjuvant plan is not kept, and no doubt is needed for it.
+        fact({ kind: "systemic_therapy", status: "planned", quote: Q1, text: "Adjuvantní temozolomid", line: 2 }),
+        fact({ kind: "systemic_therapy", quote: Q2, text: "lomustin", line: 2, date_as_written: "3.11.2026" }),
+        fact({ kind: "systemic_therapy", quote: Q3, text: "lomustin", line: 2 }),
+        // A line the quote writes otherwise is not taken either.
+        fact({ kind: "systemic_therapy", quote: Q2, text: "lomustin", line: 3 }),
+      ],
+      [page(1, `${P1}\n${Q1}\n${Q2}\n${Q3}`)],
+    );
+    expect(r.facts.map((f) => (f.value as { line: number | null }).line)).toEqual([null, 2, 2, null]);
+    expect(r.facts[0]!.certainty).toBe("clear");
+  });
+
+  // The review's probes (2026-12-20): what the narrowed checks must still catch.
+  it("still marks a tumour stated next to a negation, whatever negation the fact's own text holds", async () => {
+    const Q1 = "Histologie: adenokarcinom nepotvrzen, ALK negativní";
+    const Q2 = "V resekátu není karcinom, okraje bez tumoru";
+    const r = await build(
+      [
+        fact({ kind: "histology", quote: Q1, text: "adenokarcinom, ALK negativní", tumour_type: "adenokarcinom" }),
+        fact({ kind: "histology", quote: Q2, text: "karcinom, okraje bez tumoru" }),
+      ],
+      [page(1, `${P1}\n${Q1}\n${Q2}`)],
+    );
+    expect(r.facts.map((f) => [f.certainty, f.certainty_reason?.code])).toEqual([
+      ["verify", "negation_unclear"],
+      ["verify", "negation_unclear"],
+    ]);
+  });
+
+  it("still marks a done exam whose quote orders or recommends it, however the clauses split", async () => {
+    const quotes = ["MR mozku: objednáno na 5.1.2027", "CT hrudníku, objednáno", "PET/CT: k vyšetření odesláno", "Kolonoskopie; doporučena"];
+    const r = await build(
+      quotes.map((q) => fact({ kind: "imaging", status: "done", quote: q, text: q.split(/[:,;]/)[0]!, modality: "MR" })),
+      [page(1, `${P1}\n${quotes.join("\n")}`)],
+    );
+    expect(r.facts.map((f) => f.certainty_reason?.code)).toEqual(["status_unclear", "status_unclear", "status_unclear", "status_unclear"]);
+  });
+
+  it("never attaches another page's code, without doubting the fact for it", async () => {
+    const p1 = page(1, `${P1}\nDiagnózy: C20 Zhoubný novotvar konečníku, I10 Hypertenze, E11 DM`);
+    const p2 = page(2, "Závěr: progrese tumoru rekta.");
+    const r = await build([fact({ part: 2, quote: "progrese tumoru rekta", text: "progrese tumoru rekta", code: "I10" })], [p1, p2]);
+    expect(r.facts[0]).toMatchObject({ certainty: "clear", codes: [] });
+  });
+
+  it("reads no line from a date or from 'patologická linie'", async () => {
+    const Q = "Kontrola 1.12. linie zavedena; patologická linie bez nálezu";
+    const r = await build([fact({ kind: "systemic_therapy", quote: Q, text: "kontrola", line: 12 }), fact({ kind: "systemic_therapy", quote: Q, text: "linie", line: 5 })], [page(1, `${P1}\n${Q}`)]);
+    expect(r.facts.map((f) => (f.value as { line: number | null }).line)).toEqual([null, null]);
+  });
+
+  it("judges a done exam by its own clauses, not by a recommendation that follows it", async () => {
+    const Q = "MR mozku 14.7.2026: zvětšení sycení v okolí resekční dutiny, nárůst edému, doporučena kontrola MR za 8-10 týdnů";
+    const r = await build(
+      [
+        fact({ kind: "imaging", status: "done", quote: Q, text: "Zvětšení sycení v okolí resekční dutiny, nárůst edému", modality: "MR" }),
+        fact({ kind: "imaging", status: "done", quote: "Doporučeno MR mozku za 8-10 týdnů", text: "MR mozku", modality: "MR" }),
+      ],
+      [page(1, `${P1}\n${Q}\nDoporučeno MR mozku za 8-10 týdnů`)],
+    );
+    expect(r.facts[0]).toMatchObject({ certainty: "clear" });
+    expect(r.facts[1]).toMatchObject({ certainty: "verify", certainty_reason: { code: "status_unclear" } });
+  });
+});
+
 describe("cited reports", () => {
   it("keeps 'cited' for exam results only", async () => {
     const r = await build([

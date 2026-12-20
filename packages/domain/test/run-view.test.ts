@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { fromExtraction, sectionsOf, tabsFor, type CaseData, type Item } from "../src/case-data";
 import { fromFullExtraction, fromSyn } from "./old-view";
-import { warningEntries } from "../src/case-view";
+import { timelineSorted, warningEntries } from "../src/case-view";
 import type { ExtractionRun, Fact } from "../src/extraction/types";
 import { validateRun } from "../src/extraction/validate";
 import { alertId } from "../src/extraction/keys";
@@ -206,6 +206,41 @@ describe("case 10: the same view as before, from facts", () => {
     }
     expect(NEW.brief!.refs.length).toBeGreaterThan(0);
     expect(NEW.brief!.sentences).toHaveLength(sentences.length);
+  });
+
+  it("brief: a key finding the brief step stated from a fact marked for checking says '(ověřit)'", () => {
+    const run = runOf("NO-010");
+    const f = run.facts.find((x) => x.kind === "imaging")!;
+    run.brief = { ...run.brief!, sentences: [...run.brief!.sentences, { text: "Věta z nálezu.", facts: [f.id], key_finding: { verify: true } }, { text: "Ověřený nález.", facts: [f.id], key_finding: { verify: false } }] };
+    const b = fromRun("10_pacient.pdf", "NO-010", run).brief!;
+    expect(b.text_cs).toContain("Věta z nálezu. (ověřit)");
+    expect(b.text_cs).not.toContain("Ověřený nález. (ověřit)");
+    expect(b.sentences!.at(-2)).toMatchObject({ text_cs: "Věta z nálezu. (ověřit)", key_finding: { verify: true } });
+  });
+
+  // S01 (2026-12-20): undated plans of January's entry report sat among October's, in fact-ID order.
+  it("timeline: an undated line carries its report's date, and undated lines go newest report first", () => {
+    const run = runOf("NO-010");
+    const tl = run.views!.timeline!;
+    const parts = run.documents[0]!.parts;
+    // Two lines made undated, each quoted only from one part: the older report's is listed after the newer's.
+    const quotedFrom = (l: (typeof tl)[number]) => new Set(l.facts.flatMap((id) => run.facts.find((f) => f.id === id)!.sources).map((sid) => (run.sources.find((x) => x.id === sid) as { part?: string }).part));
+    const one = tl.filter((l) => quotedFrom(l).size === 1);
+    const [a, b] = [one.find((l) => quotedFrom(l).has(parts[0]))!, one.find((l) => !quotedFrom(l).has(parts[0]))!];
+    for (const l of [a, b]) l.date = { as_written: null, precision: null, sort: null };
+    const partOf = (l: typeof a) => [...quotedFrom(l)][0]!;
+    const dated = DOCS10[0]!.parts!.map((pt, k) => ({ ...pt, date: parts[k] === partOf(a) ? "2026-01-08" : parts[k] === partOf(b) ? "2026-10-06" : pt.date }));
+    const cd = fromRun("10_pacient.pdf", "NO-010", run, [{ ...DOCS10[0]!, parts: dated }]);
+    const undated = timelineSorted(cd.record!.timeline as never).filter((e) => !e.date_sort);
+    const at = (id: string) => undated.findIndex((e) => (e as Item).line_id === id);
+    expect(undated[at(b.id)]!.report_date).toBe("6.10.2026");
+    expect(undated[at(a.id)]!.report_date).toBe("8.1.2026");
+    expect(at(b.id)).toBeLessThan(at(a.id));
+    // Newest report first throughout: no line of an older report before a newer one.
+    const sorts = undated.map((e) => String(e.report_date_sort ?? ""));
+    expect(sorts).toEqual([...sorts].sort().reverse());
+    // A dated line carries no report date: its own date is the event's.
+    expect((cd.record!.timeline as Item[]).find((e) => e.date_sort)!.report_date).toBeUndefined();
   });
 
   it("checks per section: found, nothing_found and not_run as the run says, with the unreadable pages", () => {

@@ -253,6 +253,8 @@ patient-tl-status = Showing { $shown } of { $all ->
 } · { $cats } of { $total } categories
 patient-tl-region = Disease course timeline
 patient-tl-undated = Undated
+# An undated event (a plan states no date of its own) with the date of the report it was written in; never the event's date.
+patient-tl-undated-report = Undated, from the report of { $date }
 patient-tl-planned = {" "}· planned
 patient-tl-all-hidden = All categories are hidden. Tick a category or All.
 patient-tl-none-in-selection = No events recorded in the selected categories.

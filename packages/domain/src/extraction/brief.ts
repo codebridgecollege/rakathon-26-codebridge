@@ -97,6 +97,54 @@ export function withheldAlert(run: Pick<ExtractionRun, "facts">, offered: readon
   };
 }
 
+/**
+ * The brief with the newest key findings stated, when its sentences do not state them: the newest imaging and the
+ * newest diagnosis with a disease status (progression, recurrence, remission), all facts of their latest date. The
+ * model only words verified facts, and drops a sentence its facts do not back, so the finding the MDT turns on (an MR
+ * that shows progression, read with a doubt) could otherwise be missing from the brief without a word (CLAUDE.md
+ * failure case: a critical fact left out of the summary). Each is added as its own sentence in its own words with its
+ * date, never reworded, after the model's; one not verified and not confirmed by a doctor is marked for checking.
+ * Restatements of one finding count once, verified ones first. The withheld alert still lists such a fact, since the
+ * model did not rest anything on it. Only a run that has a brief gets them: without one nothing reads as complete.
+ * The mark is set when the brief is composed; a confirmation withdrawn later shows at the next case merge.
+ */
+export function withKeyFindings(brief: Brief, run: Pick<ExtractionRun, "facts" | "sources">, options: BriefOptions = {}): Brief {
+  const confirmed = new Set(options.confirmed ?? []);
+  const replaced = supersededFacts(run.facts);
+  const sources = new Map(run.sources.map((s) => [s.id, s]));
+  // An unreadable or conflicting fact's words are no finding to state; a quarantined one is another patient's.
+  const usable = run.facts.filter((f) => !f.quarantined && f.subject === "patient" && !replaced.has(f.id) && !!f.date.sort && f.certainty !== "conflicting" && f.certainty !== "unreadable");
+  const newest = (fs: Fact[]) => {
+    const top = fs.reduce((m, f) => (f.date.sort! > m ? f.date.sort! : m), "");
+    return fs.filter((f) => f.date.sort === top);
+  };
+  // A finding restated by another report is one finding: the same kind, date and words. Stated once, by any of them.
+  const same = (f: Fact) => `${f.kind}|${f.date.sort}|${factWords(f).toLowerCase().replace(/\s+/g, " ").trim()}`;
+  const stated = new Set(brief.sentences.flatMap((s) => s.facts));
+  const statedKeys = new Set(usable.filter((f) => stated.has(f.id)).map(same));
+  const seen = new Set<string>();
+  const keys = [
+    ...newest(usable.filter((f) => f.kind === "imaging" && (f.status === "done" || f.status === "documented"))),
+    ...newest(usable.filter((f) => f.kind === "diagnosis" && !!f.value.disease_status)),
+  ]
+    .sort((a, b) => cmp(a.date.sort!, b.date.sort!) || (a.certainty === "clear" ? 0 : 1) - (b.certainty === "clear" ? 0 : 1) || cmp(a.id, b.id))
+    .filter((f) => !stated.has(f.id) && !statedKeys.has(same(f)) && !seen.has(same(f)) && !!seen.add(same(f)));
+  const added: BriefSentence[] = [];
+  for (const f of keys) {
+    if (added.length >= KEY_FINDINGS_MAX) break;
+    const words = factWords(f).trim();
+    const text = `${f.date.as_written}: ${words}${/[.!?]$/.test(words) ? "" : "."}`;
+    // The format's own check, as for the model's sentences: a sentence its fact does not back is not added, so it can
+    // never make the run invalid.
+    if (backingProblems(text, evidenceOf([f], sources)).length) continue;
+    added.push({ text, facts: [f.id], key_finding: { verify: f.certainty !== "clear" && !confirmed.has(f.id) } });
+  }
+  return added.length ? { ...brief, sentences: [...brief.sentences, ...added] } : brief;
+}
+
+/** At most this many key-finding sentences: a CT with five findings is not five sentences of the brief. */
+const KEY_FINDINGS_MAX = 3;
+
 /** The rule of the alert that says sentences of the brief were dropped because their facts did not back them. */
 export const BRIEF_DROPPED_RULE = "brief_sentences_dropped";
 
