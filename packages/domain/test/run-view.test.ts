@@ -400,9 +400,10 @@ describe("rules that keep the view honest", () => {
     expect(r.unresolved).toEqual(["f-00000000"]);
   });
 
-  it("without the document list the parts are named by ID, so a source still opens", () => {
+  it("without the document list the parts are named by ID and no file name is made up, so a source opens by its ID", () => {
     const cd = fromRun("10_pacient.pdf", "NO-010", runOf("NO-010"));
-    expect(cd.documents!.documents[0]).toMatchObject({ title_cs: "10_pacient/p0", file: "10_pacient.pdf" });
+    expect(cd.documents!.documents[0]).toMatchObject({ title_cs: "10_pacient/p0", file: undefined, document_id: "10_pacient" });
+    expect(cd.refs[0]).toMatchObject({ file: undefined, doc: "10_pacient" });
     expect(cd.documents!.pages).toBeNull();
   });
 });

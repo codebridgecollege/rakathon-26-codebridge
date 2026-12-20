@@ -225,15 +225,16 @@ export const useCasesStore = defineStore("cases", () => {
     if (e) delete e.guide;
   }
 
-  // The case that holds a source document: the case's own PDF, or one uploaded PDF per document (a case created by
-  // intake). Only loaded cases are searched, so a reference never causes a load.
-  function caseFileOfDoc(docFile: string): string | null {
-    if (entries.get(docFile)?.state === "ready") return docFile;
-    for (const [f, e] of entries) {
-      if (e.state !== "ready" || !e.data) continue;
-      if (e.data.documents.some((x) => x.file === docFile)) return f;
-    }
-    return null;
+  // The loaded case that holds a reference's document: the case holding its document ID when it has one, else the
+  // case filed under that key or holding a document of that file name. `prefer` (the case on screen) is asked first:
+  // file names are the uploader's own, so another loaded case may hold a file of the same name, and its documents must
+  // never name this case's sources. Only loaded cases are searched, so a reference never causes a load.
+  function caseFileOfDoc(docFile: string | null | undefined, docId: string | null | undefined, prefer: string | null): string | null {
+    const ready = [...entries].filter(([, e]) => e.state === "ready" && e.data);
+    const order = [...ready.filter(([f]) => f === prefer), ...ready.filter(([f]) => f !== prefer)];
+    if (docId) return order.find(([, e]) => e.data!.documents.some((x) => x.id === docId))?.[0] ?? null;
+    if (!docFile) return null;
+    return order.find(([f, e]) => f === docFile || e.data!.documents.some((x) => x.file === docFile))?.[0] ?? null;
   }
 
   // Keeps at most CASE_CACHE_MAX loaded cases, the open one counted among them; the oldest loads go first. An evicted

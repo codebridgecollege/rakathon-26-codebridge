@@ -4,11 +4,12 @@
 import { defineStore } from "pinia";
 import { shallowReactive } from "vue";
 import { ApiError } from "@codebridge/api-client";
-import { docIdOf, type SourceRef } from "@codebridge/domain/case-data";
+import type { SourceRef } from "@codebridge/domain/case-data";
 import { useApi } from "../lib/api";
 import { toast } from "../lib/toast";
 import { errorText } from "../lib/writes";
 import { useOverlayStore, type SourceOverlay } from "./overlay";
+import { useCasesStore } from "./cases";
 import { usePatientViewStore } from "./patientView";
 import { useSessionStore } from "./session";
 
@@ -38,7 +39,16 @@ export const useSourceStore = defineStore("source", () => {
   async function openSource(t: T, r: SourceRef, fallbackFile: string) {
     const ov = useOverlayStore();
     const file = r.file || fallbackFile;
-    const o: SourceOverlay = { kind: "source", cite: r, file, doc: r.doc || docIdOf(file), page: Number(r.page) || 1, tab: usePatientViewStore().srcTab, zoom: "fit", redacted: false, loading: true };
+    // The stored document opens by its ID. A reference without one is found by its file name in the case's stored
+    // documents (the open case, or the loaded case that holds the file), never derived from the name: a file is named
+    // however the hospital or the uploader named it. One the list does not know cannot be opened, and the viewer says so.
+    const cases = useCasesStore();
+    const doc = r.doc || cases.readyData(cases.caseFileOfDoc(file, null, fallbackFile) ?? fallbackFile)?.documents.find((d) => d.file === file)?.id || null;
+    if (!doc) {
+      toast(t("patient-src-unavailable"));
+      return;
+    }
+    const o: SourceOverlay = { kind: "source", cite: r, file, doc, page: Number(r.page) || 1, tab: usePatientViewStore().srcTab, zoom: "fit", redacted: false, loading: true };
     ov.open(o);
     try {
       try {

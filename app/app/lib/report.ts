@@ -110,7 +110,8 @@ export function reportHtmlFor(t: T, file: string, pr: ReportProto, present: stri
   // Paper-style references: numbered in order of first use while the report is built, in a fixed order
   // (anamnesis, then the brief, then the finding groups).
   const list: SourceRef[] = [];
-  const key = (r: SourceRef) => `${r.file}|${r.page}|${r.quote}`;
+  // By document ID where the source has one: two documents may share a file name, and a source may have no file name.
+  const key = (r: SourceRef) => `${r.doc ?? r.file}|${r.page}|${r.quote}`;
   const num = (r: SourceRef) => {
     let i = list.findIndex((x) => key(x) === key(r));
     if (i < 0) i = list.push(r) - 1;
@@ -123,8 +124,8 @@ export function reportHtmlFor(t: T, file: string, pr: ReportProto, present: stri
       ? t("patient-src-nis-title", { resource: r.nis.resource })
       : docTitle(
       r,
-      (f) => {
-        const c = cases.caseFileOfDoc(f);
+      (f, doc) => {
+        const c = cases.caseFileOfDoc(f, doc, file);
         return c ? caseDataOf(c)?.documents ?? null : null;
       },
       file,

@@ -28,11 +28,15 @@ export const WEEKDAY_IDS = ["lists-weekday-sun", "lists-weekday-mon", "lists-wee
 // The mini month's header row starts on Monday.
 export const MINI_WEEKDAY_IDS = [1, 2, 3, 4, 5, 6, 0].map((i) => WEEKDAY_IDS[i]!);
 
-// The patient view's route, by the case number people see (/patient/NO-010/overview). Callers know a case by its file,
-// so the number comes from the list row. A case not in the list yet (an intake that just ended) gets its file's old
-// address, which the patient page still resolves (stores/patients.ts byRoute).
-export const caseNumber = (file: string) => usePatientsStore().byFile(file)?.caseNo ?? String(file).replace("_pacient.pdf", "");
-export const caseRoute = (file: string) => `/patient/${encodeURIComponent(caseNumber(file))}/overview`;
+// The patient view's route, by the case number people see (/patient/NO-010/overview). Callers know a case by the key
+// the list files it under (PatientRow.file), so the number comes from the list row; nothing is read from the key itself.
+export const caseNumber = (file: string) => usePatientsStore().byFile(file)?.caseNo ?? null;
+// A case the list does not hold opens the patient list, never an address made up from its key. `tab` null: the case's
+// first tab.
+export function caseRoute(file: string, tab: string | null = "overview"): string {
+  const nr = caseNumber(file);
+  return nr ? `/patient/${encodeURIComponent(nr)}${tab ? `/${encodeURIComponent(tab)}` : ""}` : "/patients";
+}
 
 // The stored state of a case by its list row's file (workflow.cases is keyed by case id).
 export function caseStateOf(cases: Record<string, Partial<CaseState>>, p: Pick<PatientRow, "id" | "file">): Partial<CaseState> | undefined {

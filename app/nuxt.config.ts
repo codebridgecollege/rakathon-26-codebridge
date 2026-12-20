@@ -31,7 +31,7 @@ export default defineNuxtConfig({
   },
   // base.css holds the base styles; app.css (after it) holds the accessibility fixes on top of them.
   css: ["~/assets/base.css", "~/assets/app.css"],
-  // Routes are paths (/patient/10/labs), Vue Router's default history mode. The Worker serves index.html only for the
+  // Routes are paths (/patient/NO-010/labs), Vue Router's default history mode. The Worker serves index.html only for the
   // app's route prefixes (APP_ROUTES in api/scripts/app-routes.mjs), so every other path keeps its real 404; a new
   // top-level page needs its prefix there too.
   hooks: {

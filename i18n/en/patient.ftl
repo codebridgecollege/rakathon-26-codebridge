@@ -91,6 +91,8 @@ patient-src-list = { $label } ({ $n })
 patient-src-list-label = Sources
 patient-src-list-page = , p. { $page }:{" "}
 patient-src-unavailable = This document's pages are not stored, so the original cannot be shown.
+# A patient address that names no case on the user's list (an old or mistyped link); the list opens.
+patient-route-unknown = There is no patient numbered { $nr } in your list.
 
 ## Page frame and tabs
 
@@ -332,8 +334,8 @@ patient-docs-title = Documents ({ $n })
 patient-docs-title-filtered = Documents ({ $shown } of { $n })
 patient-docs-source = Source:{" "}
 patient-docs-source-uploaded = { $n ->
-    [one] { $n } uploaded PDF
-   *[other] { $n } uploaded PDFs
+    [one] { $n } uploaded document
+   *[other] { $n } uploaded documents
 }
 patient-docs-source-pages = { $n ->
     [one] , { $n } page

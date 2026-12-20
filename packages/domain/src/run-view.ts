@@ -245,10 +245,10 @@ const factsOf = (x: Ctx, ids: string[]) => ids.map((id) => x.facts.get(id)).filt
 const byDate = (a: Fact, b: Fact) => (a.date.sort ? 0 : 1) - (b.date.sort ? 0 : 1) || String(a.date.sort || "").localeCompare(String(b.date.sort || ""));
 
 /**
- * A source as the view's pointer: the stored file (its stored name when the document list gives it, else the PDF named
- * by the document ID), the page, the quote and the part, or a NIS record (no page).
+ * A source as the view's pointer: the stored document's ID, its own file name when the document list gives it (none
+ * otherwise), the page, the quote and the part, or a NIS record (no page).
  */
-function refOf(s: Source, fileOf: (documentId: string) => string): SourceRef {
+function refOf(s: Source, fileOf: (documentId: string) => string | undefined): SourceRef {
   if (s.type === "document") return { file: fileOf(s.document_id), doc: s.document_id, page: s.page, quote: s.quote, part: s.part };
   return { page: "NIS", quote: s.resource, nis: { system: s.system, resource: s.resource, version: s.version, last_updated: s.last_updated } };
 }
@@ -638,7 +638,8 @@ function documents(x: Ctx, docs: DocInfo[] | null): CaseData["documents"] {
   for (const s of x.sources.values()) if (s.type === "document" && s.part) kinds.set(s.part, (kinds.get(s.part) ?? new Set()).add(s.reported_as));
   for (const d of x.run.documents) {
     const info = docs?.find((i) => i.id === d.document_id);
-    const file = info?.file ?? `${d.document_id}.pdf`;
+    // Without the document list the file name is not known; the document ID still opens it.
+    const file = info?.file ?? undefined;
     d.parts.forEach((partId, k) => {
       const p = info?.parts?.[Number(/\/p(\d+)$/.exec(partId)?.[1] ?? k)];
       const cited = kinds.get(partId)?.size === 1 && kinds.get(partId)!.has("cited");
@@ -779,7 +780,7 @@ export function fromRun(file: string, id: string, run: ExtractionRun, docs: DocI
   for (const s of run.sources) {
     if (!cited.has(s.id)) continue;
     srcIndex.set(s.id, refs.length);
-    refs.push(refOf(s, (id) => docs?.find((d) => d.id === id)?.file ?? `${id}.pdf`));
+    refs.push(refOf(s, (id) => docs?.find((d) => d.id === id)?.file ?? undefined));
   }
   const x: Ctx = { run, facts, sources, srcIndex, refs };
   const ran = run.checks.some((c) => !c.expected && RECORD_KINDS.has(c.looks_for) && c.result !== "not_run");

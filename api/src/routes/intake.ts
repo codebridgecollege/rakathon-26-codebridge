@@ -145,12 +145,26 @@ export const intake = new Hono<AppEnv>()
       const prep = await (await c.env.DOCS.get(`fixtures/${fid}/prepared.json`))?.json<Prepared>();
       // A prepared file from before the codebridge.extraction/2 seed counts as missing: the seed writes the new one.
       if (!prep || prep.schema !== PREPARED_SCHEMA) throw new ApiError(503, "seed_missing", "Předem připravená data ukázkového pacienta na serveru chybí; spusťte seed (api/AGENTS.md).");
-      // The case row's question source names the combined PDF's pages as "@upload:<name>"; it becomes the uploaded file.
+      // The case row's sources name a prepared file as "@upload:<name>"; each becomes the upload matched to it: the
+      // upload's own file name, and its document ID, which opens it. A placeholder left over (an upload the verdict does not know) is a bug.
+      const toUpload = (o: unknown): unknown => {
+        if (Array.isArray(o)) return o.map(toUpload);
+        if (!o || typeof o !== "object") return o;
+        const out = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, toUpload(v)]));
+        const f = (o as { file?: unknown }).file;
+        if (typeof f === "string" && f.startsWith("@upload:")) {
+          const name = f.slice("@upload:".length);
+          const docId = verdict.docByUpload[name];
+          if (!docId) throw E.internal();
+          // The upload was matched by its content, so it may carry another name than the prepared file: its own wins.
+          return { ...out, file: docs.find((d) => d.id === docId)?.file_name ?? name, doc: docId };
+        }
+        return out;
+      };
       const swap = (o: unknown) => {
-        let s = JSON.stringify(o);
-        for (const [name, docId] of Object.entries(verdict.docByUpload)) s = s.replaceAll(JSON.stringify(`@upload:${name}`), JSON.stringify(`${docId}.pdf`));
-        if (s.includes('"@upload:')) throw E.internal();
-        return JSON.parse(s);
+        const out = toUpload(o);
+        if (JSON.stringify(out).includes('"@upload:')) throw E.internal();
+        return out;
       };
       const row = swap(prep.case_row) as Prepared["case_row"];
       const fixtureDocs = docs.filter((d) => d.fixture_id === fid);

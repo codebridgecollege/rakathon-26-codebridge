@@ -112,7 +112,7 @@ const frameStyle = computed(() => {
   const z = o.value.zoom;
   return `aspect-ratio:${W} / ${H};${typeof z === "number" ? `width:${Math.round((W * z) / 100)}px;max-width:none` : ""}`;
 });
-const title = computed(() => d.value?.doc_title || (patient ? patient.docTitle({ file: o.value.file, page: o.value.page }) : null) || d.value?.file);
+const title = computed(() => d.value?.doc_title || (patient ? patient.docTitle({ file: o.value.file, doc: o.value.doc, page: o.value.page }) : null) || d.value?.file);
 const quoteShown = computed(() => {
   const q = match.value?.quote ?? "";
   return q.length > 160 ? q.slice(0, 160) + "…" : q;

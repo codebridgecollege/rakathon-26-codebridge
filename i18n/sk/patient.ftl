@@ -93,6 +93,8 @@ patient-src-list = { $label } ({ $n })
 patient-src-list-label = Zdroje
 patient-src-list-page = , s. { $page }:{" "}
 patient-src-unavailable = Stránky tohto dokumentu nie sú uložené, pôvodný dokument preto nemožno zobraziť.
+# A patient address that names no case on the user's list (an old or mistyped link); the list opens.
+patient-route-unknown = Pacient s číslom { $nr } vo vašom zozname nie je.
 
 ## Page frame and tabs
 
@@ -336,10 +338,10 @@ patient-docs-title = Dokumenty ({ $n })
 patient-docs-title-filtered = Dokumenty ({ $shown } z { $n })
 patient-docs-source = Zdroj:{" "}
 patient-docs-source-uploaded = { $n ->
-    [one] { $n } nahrané PDF
-    [few] { $n } nahrané PDF
-    [many] { $n } nahraného PDF
-   *[other] { $n } nahraných PDF
+    [one] { $n } nahraný dokument
+    [few] { $n } nahrané dokumenty
+    [many] { $n } nahraného dokumentu
+   *[other] { $n } nahraných dokumentov
 }
 patient-docs-source-pages = { $n ->
     [one] , { $n } strana

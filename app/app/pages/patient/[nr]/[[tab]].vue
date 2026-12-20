@@ -29,14 +29,6 @@ const overlay = useOverlayStore();
 const nr = computed(() => String(route.params.nr ?? ""));
 const tab = computed(() => (route.params.tab ? String(route.params.tab) : null));
 const row = computed(() => patients.byRoute(nr.value) ?? null);
-// An old address (/patient/10/labs) shows the case number instead, with the same tab; replaced, so Back skips it.
-watch(
-  () => row.value?.caseNo,
-  (caseNo) => {
-    if (caseNo && caseNo !== nr.value) void router.replace({ name: "patient", params: { nr: caseNo, tab: tab.value ?? undefined } });
-  },
-  { immediate: true },
-);
 const errorMsg = computed(() => {
   const e = session.error;
   return e ? (e.message_cs ?? $t(e.message_id ?? "api-error-request-failed")) : "";
@@ -49,7 +41,9 @@ watch(
     if (phase !== "ready") return;
     const p = row.value;
     if (!p) {
-      // A case this user may not see, or a number that is no case: back to the list, as an unknown link does today.
+      // A case this user may not see, or a number that is no case: back to the list, saying why. It never tells the two
+      // apart, so the address does not reveal whether a case exists outside the user's list.
+      toast($t("patient-route-unknown", { nr: nr.value }));
       void router.replace("/patients");
       return;
     }

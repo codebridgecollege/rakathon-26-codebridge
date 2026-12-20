@@ -216,7 +216,7 @@ describe("phone upload", () => {
     const m = mockApi({
       "/upload-sessions": [201, ok({ id: "us1", token: "t", case_id: "NO-012", target: "intake", state: "open", expires_at: "2026-10-16T10:15:00Z", file_count: 0, max_files: 30 })],
       "/upload-sessions/us1": { ...poll([f]), case_id: "NO-012", target: "intake" },
-      "/cases": [201, ok({ case_id: "NO-012", file: "12_novy.pdf", intake: true })],
+      "/cases": [201, ok({ case_id: "NO-012", file: "NO-012", intake: true })],
     });
     setApi(m.api);
     const intake = useIntakeStore();

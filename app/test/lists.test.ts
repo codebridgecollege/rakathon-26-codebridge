@@ -16,6 +16,7 @@ import { briefOf, dxLine, questionOf } from "../app/lib/case-brief";
 import { setApi } from "../app/lib/api";
 import { useSessionStore } from "../app/stores/session";
 import { usePatientsStore } from "../app/stores/patients";
+import { useCasesStore } from "../app/stores/cases";
 import { useWorkflowStore } from "../app/stores/workflow";
 import { useAttendanceStore } from "../app/stores/attendance";
 import { useListViewStore } from "../app/stores/listView";
@@ -140,17 +141,18 @@ describe("calendar card data", () => {
     expect(isSlotLocked(cases, { ...booked, slot: { day: "2026-10-22", time: "14:10" } })).toBe(false);
   });
 
-  it("links the case view by the case number, and resolves old addresses to their case", () => {
-    // A case not in the list yet (an intake that just ended) gets its file's old address, which the page still resolves.
-    expect(caseRoute("10_pacient.pdf")).toBe("/patient/10/overview");
+  it("links the case view by the case number, never by anything read from the case's key", () => {
+    // A case the list does not hold opens the list, not an address made up from its key.
+    expect(caseRoute("10_pacient.pdf")).toBe("/patients");
     const patients = usePatientsStore();
-    patients.replace([row(10), row(112, { file: "112_novy.pdf" })], 2);
+    patients.replace([row(10), row(112, { file: "NO-112" }), row(113, { file: "Ambulantní zpráva (2).docx" })], 3);
     expect(caseRoute("10_pacient.pdf")).toBe("/patient/NO-010/overview");
-    expect(caseRoute("112_novy.pdf")).toBe("/patient/NO-112/overview");
-    expect(patients.byRoute("NO-112")?.file).toBe("112_novy.pdf");
-    // Addresses from before the case number: the file without "_pacient.pdf", or a whole intake file name.
-    expect(patients.byRoute("10")?.caseNo).toBe("NO-010");
-    expect(patients.byRoute("112_novy.pdf")?.caseNo).toBe("NO-112");
+    expect(caseRoute("NO-112", "labs")).toBe("/patient/NO-112/labs");
+    expect(caseRoute("Ambulantní zpráva (2).docx", null)).toBe("/patient/NO-113");
+    expect(patients.byRoute("NO-112")?.file).toBe("NO-112");
+    // The key is no address: neither the key nor a part of it opens a case.
+    expect(patients.byRoute("10")).toBeUndefined();
+    expect(patients.byRoute("10_pacient.pdf")).toBeUndefined();
     expect(patients.byRoute("NO-999")).toBeUndefined();
   });
 });
@@ -434,5 +436,31 @@ describe("Administrace: waking the page reader", () => {
     second.w.unmount();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(k).toBe(1);
+  });
+});
+
+describe("the case a source's document belongs to", () => {
+  // Two loaded cases that each hold a file named "10_pacient.pdf": the challenge's own case, and a new case the same
+  // file was uploaded into. File names are the uploader's own, so they never decide which case a source is in.
+  const doc = (id: string, file: string) => ({ id, file, page_count: 1, note_cs: null, parts: [] });
+  const load = () => {
+    setActivePinia(createPinia());
+    const cases = useCasesStore();
+    for (const [file, id, docs] of [
+      ["10_pacient.pdf", "NO-010", [doc("10_pacient", "10_pacient.pdf")]],
+      ["NO-101", "NO-101", [doc("up-9", "10_pacient.pdf")]],
+    ] as const)
+      Object.assign(cases.caseOf(file), { state: "ready", data: { file, id, extraction: null, documents: docs }, error: null, loadedAt: 1 });
+    return cases;
+  };
+
+  it("goes by the document ID, and asks the case on screen first for a file name", () => {
+    const cases = load();
+    expect(cases.caseFileOfDoc("10_pacient.pdf", "up-9", "10_pacient.pdf")).toBe("NO-101");
+    expect(cases.caseFileOfDoc("10_pacient.pdf", "10_pacient", "NO-101")).toBe("10_pacient.pdf");
+    expect(cases.caseFileOfDoc("10_pacient.pdf", null, "NO-101")).toBe("NO-101");
+    expect(cases.caseFileOfDoc("10_pacient.pdf", null, "10_pacient.pdf")).toBe("10_pacient.pdf");
+    expect(cases.caseFileOfDoc("jiny.pdf", null, "NO-101")).toBeNull();
+    expect(cases.caseFileOfDoc(null, "up-unknown", "NO-101")).toBeNull();
   });
 });

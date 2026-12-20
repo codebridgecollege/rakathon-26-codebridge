@@ -107,7 +107,9 @@ onBeforeUnmount(() => {
 const pipelineOn = computed(() => !!session.me?.features?.pipeline);
 // A case made by intake holds one stored file per document; a seeded case one PDF with all its parts.
 const ownFile = (d: DocumentInfo) => !!d.file && d.file !== dd.value.file;
-const uploaded = computed(() => all.value.some(ownFile));
+// A case made by "Nový pacient" is filed under its case number, which is no file: its uploads are counted instead of
+// naming the key as the source.
+const uploaded = computed(() => all.value.some(ownFile) || c.p.value.file === c.p.value.caseNo);
 const firstPage = (d: DocumentInfo) => ({ file: d.file || dd.value.file, doc: d.document_id, page: (d.pages || [1])[0]! });
 const openDoc = (d: DocumentInfo) => c.openSource(firstPage(d));
 // The "+ Nahrát dokument" dialog (UploadDialog.vue), drawn by the patient screen's overlay host.
@@ -138,7 +140,7 @@ const onSettled = (since: string | null) => void cases.refreshCase(c.p.value, si
         </thead>
         <tbody>
           <tr v-for="d in docs" :key="all.indexOf(d)" class="click" data-src @click="openDoc(d)">
-            <td><b lang="cs">{{ d.title_cs }}</b><span v-if="d.cited" class="note">{{ $t("patient-docs-cited") }}{{ $t("patient-docs-original-missing") }}</span><DocPipeline v-if="pipelineOn && ownFile(d)" :file="d.document_id ? `${d.document_id}.pdf` : d.file!" @settled="onSettled" /></td>
+            <td><b lang="cs">{{ d.title_cs }}</b><span v-if="d.cited" class="note">{{ $t("patient-docs-cited") }}{{ $t("patient-docs-original-missing") }}</span><DocPipeline v-if="pipelineOn && ownFile(d) && d.document_id" :doc-id="d.document_id" @settled="onSettled" /></td>
             <td lang="cs">{{ d.type }}</td>
             <td class="num"><span v-if="d.date" lang="cs">{{ d.date }}</span><Gap v-else /></td>
             <td class="num">{{ (d.pages || []).join(", ") }}</td>

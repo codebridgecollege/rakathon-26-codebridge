@@ -123,7 +123,9 @@ export function evaluateIntake(x: IntakeInput): IntakeVerdict {
 
 // The case ID the intake gets: the fixture's own ID (NO-S02) when the referral names a
 // fixture patient and that ID is free, else the next number. Cosmetic: the attach decides by documents and identity.
+// `file` is the key the app files the case under (cases.source_file). A case made here has no source file of its own,
+// so its number stands in; no file name is made up for it.
 export function intakeCaseId(fixtureId: string | null, taken: boolean, next: number) {
-  if (fixtureId && !taken) return { id: `NO-${fixtureId}`, file: `${fixtureId}_pacient.pdf` };
-  return { id: `NO-${String(next).padStart(3, "0")}`, file: `${next}_novy.pdf` };
+  const id = fixtureId && !taken ? `NO-${fixtureId}` : `NO-${String(next).padStart(3, "0")}`;
+  return { id, file: id };
 }

@@ -10,7 +10,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useFluent } from "fluent-vue";
 import type { AiStatus } from "@codebridge/api-client";
-import { docIdOf } from "@codebridge/domain/case-data";
 import { useApi } from "../../lib/api";
 import { errorText } from "../../lib/writes";
 import { useSessionStore } from "../../stores/session";
@@ -38,14 +37,15 @@ const POLL_SLOW_MS = 10000;
 const POLLS_FAST = 30;
 const POLLS = 114;
 
-const props = defineProps<{ file: string }>();
+// `docId`: the stored document's ID (documents.id).
+const props = defineProps<{ docId: string }>();
 // "settled": a run this component followed has ended (the reading without AI, then the AI part), so a list that shows
 // the document's state can load it again. `since`: the time the case run composed after it is at least as new as
 // (null: unknown), so the case can wait for that run (stores/cases.ts refreshCase).
 const emit = defineEmits<{ settled: [since: string | null] }>();
 const { $t } = useFluent();
 const session = useSessionStore();
-const id = computed(() => docIdOf(props.file));
+const id = computed(() => props.docId);
 
 const run = ref<Run | null>(null);
 const ai = ref<AiStatus | null>(null);
@@ -141,7 +141,7 @@ onMounted(() => void init());
 onBeforeUnmount(() => gen++);
 // Another user sees their own reading state, and another document its own: what was shown and any running poll
 // belong to the previous one.
-watch([() => session.me?.user.id, () => props.file], () => void init());
+watch([() => session.me?.user.id, () => props.docId], () => void init());
 
 const btnText = computed(() => (busy.value ? $t("patient-docs-pipe-busy") : run.value ? $t("patient-docs-pipe-rerun") : $t("patient-docs-pipe-run")));
 const reasons = computed(() => (run.value?.readability_reasons_cs || []).join("; "));

@@ -9,6 +9,7 @@ import { composeBrief, type BriefRequest } from "../src/domain/brief";
 import { loadCaseIdentity } from "../src/store/identity";
 import { actorFor } from "../src/store/audio";
 import { queueQuestionDraft } from "../src/store/runs";
+import { documentNames } from "../src/store/case-merge";
 import { Tx } from "../src/store/write";
 
 beforeEach(() => loadFixture());
@@ -93,7 +94,7 @@ describe("composeBrief", () => {
     const draftOf = async () => env.DB.prepare("SELECT question_draft, question_kind, question_basis_json FROM cases WHERE org_id = 'demo-a' AND id = 'NO-A'").first<Record<string, string | null>>();
     const queue = async () => {
       const t = new Tx(env.DB, actor, { requestId: null, epoch: null });
-      queueQuestionDraft(t, r, (doc) => `${doc}.pdf`);
+      queueQuestionDraft(t, r, () => "zpráva A.pdf");
       await t.commit();
     };
     // NO-A has an explicit question: the draft is not written.
@@ -103,7 +104,7 @@ describe("composeBrief", () => {
     await queue();
     const row = (await draftOf())!;
     expect(row.question_draft).toBe("Jaký postup doporučuje seminář?");
-    expect(JSON.parse(row.question_basis_json!)).toEqual([{ role: "purpose", quote: expect.any(String), source: { file: "A_pacient.pdf", page: expect.any(Number) } }]);
+    expect(JSON.parse(row.question_basis_json!)).toEqual([{ role: "purpose", quote: expect.any(String), source: { file: "zpráva A.pdf", doc: "A_pacient", page: expect.any(Number) } }]);
     // A doctor confirms it; a later run's other draft does not replace the confirmed text.
     await env.DB.prepare("INSERT INTO question_confirmations (org_id, case_id, text, by_user_id, by_name, at) VALUES ('demo-a','NO-A',?1,'d2p1','MUDr. Test','2026-10-19T10:00:00.000Z')").bind(row.question_draft).run();
     r.question_draft = { ...r.question_draft, text: "Jiná otázka?" };
@@ -116,7 +117,7 @@ describe("composeBrief", () => {
     await env.DB.prepare("UPDATE cases SET question_explicit = 0, question_text = NULL, question_draft = 'Stará otázka?' WHERE org_id = 'demo-a' AND id = 'NO-A'").run();
     const queue = async (r: typeof RUN_A2) => {
       const t = new Tx(env.DB, actor, { requestId: null, epoch: null });
-      queueQuestionDraft(t, r, (doc) => `${doc}.pdf`);
+      queueQuestionDraft(t, r, () => "zpráva A.pdf");
       await t.commit();
     };
     const draftNow = async () => (await env.DB.prepare("SELECT question_draft FROM cases WHERE org_id = 'demo-a' AND id = 'NO-A'").first<{ question_draft: string | null }>())!.question_draft;
@@ -134,5 +135,42 @@ describe("composeBrief", () => {
     expect(calls).toHaveLength(0);
     expect(out).toMatchObject({ skipped: "model_off", run: { brief: null, question_draft: null } });
     expect(out.run.alerts.some((a) => a.rule === "brief_unverified_withheld")).toBe(false);
+  });
+});
+
+describe("the question passages' documents", () => {
+  it("are named by their own file names, looked up in the org's documents", async () => {
+    // b-A_pacient is org B's look-alike: never named in org A.
+    expect(await documentNames(env.DB, "demo-a", ["A_pacient", "b-A_pacient", "up-unknown"])).toEqual(new Map([["A_pacient", "A_pacient.pdf"]]));
+  });
+
+  it("stored with an invented '<id>.pdf' get their document ID and real name from migration 0025, once", async () => {
+    await env.DB.prepare(
+      "INSERT INTO documents (id, org_id, case_id, file_name, page_count, origin, processing) VALUES ('up-x','demo-a','NO-A','zprava (2).pdf',1,'upload','processed'), ('up-y','demo-b','B-NO-A','jina.pdf',1,'upload','processed')",
+    ).run();
+    const basis = [
+      { role: "purpose", quote: "q", source: { file: "up-x.pdf", page: 1 } },
+      { role: "finding", quote: "r", source: { file: "neznamy.pdf", page: 2 } },
+      { role: "finding", quote: "s", source: { file: "A_pacient.pdf", page: 2 } },
+    ];
+    for (const [org, id] of [["demo-a", "NO-A"], ["demo-b", "B-NO-A"]])
+      await env.DB.prepare("UPDATE cases SET question_basis_json = ?1 WHERE org_id = ?2 AND id = ?3").bind(JSON.stringify(basis), org, id).run();
+    const m = env.TEST_MIGRATIONS.find((x) => x.name.startsWith("0025_"))!;
+    const run = () => env.DB.batch(m.queries.map((q) => env.DB.prepare(q)));
+    const basisOf = async (org: string, id: string) =>
+      JSON.parse((await env.DB.prepare("SELECT question_basis_json AS j FROM cases WHERE org_id = ?1 AND id = ?2").bind(org, id).first<{ j: string }>())!.j);
+    await run();
+    expect(await basisOf("demo-a", "NO-A")).toEqual([
+      { role: "purpose", quote: "q", source: { file: "zprava (2).pdf", page: 1, doc: "up-x" } },
+      // A name that matches no document of the case keeps what it had.
+      { role: "finding", quote: "r", source: { file: "neznamy.pdf", page: 2 } },
+      // A seeded PDF whose real name is its ID with ".pdf": the same name, now with its ID.
+      { role: "finding", quote: "s", source: { file: "A_pacient.pdf", page: 2, doc: "A_pacient" } },
+    ]);
+    // Org B's case never gets org A's document: "up-x" is no document of its own.
+    expect((await basisOf("demo-b", "B-NO-A"))[0].source).toEqual({ file: "up-x.pdf", page: 1 });
+    const once = await basisOf("demo-a", "NO-A");
+    await run();
+    expect(await basisOf("demo-a", "NO-A")).toEqual(once);
   });
 });

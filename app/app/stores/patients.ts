@@ -10,10 +10,8 @@ export const usePatientsStore = defineStore("patients", () => {
 
   const byFile = (file: string) => rows.value.find((p) => p.file === file);
   const byId = (id: string) => rows.value.find((p) => p.id === id);
-  // The case a patient-view address names: its case number (/patient/NO-112). An address from before the case number
-  // named the source file without "_pacient.pdf" (/patient/10, /patient/112_novy.pdf); it still opens its case, and the
-  // page then shows the case number in the address.
-  const byRoute = (nr: string) => rows.value.find((p) => p.caseNo === nr) ?? rows.value.find((p) => p.file.replace("_pacient.pdf", "") === nr);
+  // The case a patient-view address names: its case number (/patient/NO-112).
+  const byRoute = (nr: string) => rows.value.find((p) => p.caseNo === nr);
 
   function replace(list: PatientRow[], count: number) {
     rows.value = list;
