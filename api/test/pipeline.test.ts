@@ -9,7 +9,7 @@ import { call, mockFetch, testEnv } from "./helpers";
 import { FAKE_NAME, loadFixture, RUN_A2_ID } from "./data";
 import { sweep } from "../src/scheduled";
 import { allowed } from "@codebridge/domain/roles";
-import { composeCaseRun, publishCaseRun, storeCaseRun } from "../src/store/case-merge";
+import { clearRefusal, composeCaseRun, publishCaseRun, recordRefusal, storeCaseRun } from "../src/store/case-merge";
 import { actorFor } from "../src/store/audio";
 import { POOL_SIZE, pageReader, pipelineAvailable, pipelineOn, poolInstance } from "../src/services/page-reader";
 
@@ -277,6 +277,33 @@ describe("ProcessDocumentWorkflow", () => {
     // An intake's attached upload is marked "prepared": in the case.
     await env.DB.prepare("UPDATE documents SET state = 'prepared' WHERE org_id = 'demo-a' AND id = ?1").bind(DOC).run();
     expect((await get(`/documents/${DOC}/pipeline`)).body.left_out).toBeNull();
+    await env.DB.prepare("UPDATE documents SET state = 'processed' WHERE org_id = 'demo-a' AND id = ?1").bind(DOC).run();
+    // A case merge that refused its run after this reading: the case keeps its older run, and the document says so.
+    // Only while no newer run exists, and only for a reading that is newer than the current run.
+    const runAt = (at: string) => env.DB.prepare("UPDATE extraction_runs SET created_at = ?1 WHERE org_id = 'demo-a' AND id = ?2").bind(at, RUN_A2_ID).run();
+    // The current run as the merge's own, made before this reading.
+    await env.DB.prepare("UPDATE extraction_runs SET producer = 'pipeline' WHERE org_id = 'demo-a' AND id = ?1").bind(RUN_A2_ID).run();
+    const finished = (await one("SELECT finished_at FROM pipeline_runs WHERE id = ?1", runId)).finished_at as string;
+    await runAt("2000-01-01T00:00:00.000Z");
+    // Until a merge holds the reading or fails, the page follows it.
+    expect((await get(`/documents/${DOC}/pipeline`)).body).toMatchObject({ left_out: null, merge_pending: true });
+    await recordRefusal(env, "demo-a", "NO-A", [{ code: "view_line_unbacked", path: "/views/timeline/1/text" }], new Date(Date.parse(finished) + 500).toISOString());
+    expect((await get(`/documents/${DOC}/pipeline`)).body).toMatchObject({ left_out: "case_refused", merge_pending: false });
+    expect(JSON.parse(await (await env.DOCS.get("org/demo-a/runs/NO-A/refused.json"))!.text())).toMatchObject({ issues: [{ code: "view_line_unbacked", path: "/views/timeline/1/text" }] });
+    // A failed merge composed before this reading ended: the case's overview is stale, the reading was not in it.
+    await recordRefusal(env, "demo-a", "NO-A", [{ code: "gave_up", path: "" }], new Date(Date.parse(finished) - 500).toISOString());
+    // Its own merge is still to come: followed on, and its run will clear the warning.
+    expect((await get(`/documents/${DOC}/pipeline`)).body).toMatchObject({ left_out: "case_stale", merge_pending: true });
+    // A current run made after the failure: the case recovered, nothing to say.
+    await runAt(new Date(Date.parse(finished) + 1000).toISOString());
+    expect((await get(`/documents/${DOC}/pipeline`)).body).toMatchObject({ left_out: null, merge_pending: false });
+    // Cleared by the next stored run.
+    await runAt("2000-01-01T00:00:00.000Z");
+    await clearRefusal(env, "demo-a", "NO-A");
+    expect((await get(`/documents/${DOC}/pipeline`)).body).toMatchObject({ left_out: null, merge_pending: true });
+    // A merge that never came within 20 minutes of the reading is said as a failure, not followed forever.
+    await env.DB.prepare("UPDATE pipeline_runs SET finished_at = ?1 WHERE id = ?2").bind(new Date(Date.now() - 30 * 60_000).toISOString(), runId).run();
+    expect((await get(`/documents/${DOC}/pipeline`)).body).toMatchObject({ left_out: "case_refused", merge_pending: false });
     // Outputs live under the org's uploads/, which reset-demo clears.
     const keys = (await env.DOCS.list({ prefix: `org/demo-a/uploads/NO-A/${DOC}/${runId}/` })).objects.map((o) => o.key.split("/").pop());
     expect(keys.sort()).toEqual(["diff.json", "identity.json", "labs.json", "p1.json", "p1.png", "p1.raw.json", "p2.json", "p2.png", "p2.raw.json", "parts.json", "readability.json"]);

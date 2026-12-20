@@ -735,8 +735,14 @@ function brief(x: Ctx): { text_cs: string | null; refs: SourceRef[]; sentences: 
     parts.push(`${text}${marks.length ? ` ${marks.join(" ")}` : ""}`);
     sentences.push({ text_cs: text, fact_ids: fs.map((f) => f.id), ...(s.key_finding ? { key_finding: s.key_finding } : {}) });
   }
+  // A brief of key findings only (finishBrief: the model wrote no sentence that stands, or did not run) says so first,
+  // so the newest findings never read as the assistant's whole summary.
+  if (sentences.length && sentences.every((s) => s.key_finding)) parts.unshift(KEY_FINDINGS_ONLY_CS);
   return { text_cs: parts.length ? parts.join(" ") : null, refs, sentences };
 }
+
+/** The fixed lead of a brief made only of key findings. */
+export const KEY_FINDINGS_ONLY_CS = "Shrnutí AI není k dispozici, uvedeny jsou jen nejnovější nálezy ze zpráv.";
 
 /**
  * The passages of the facts something outside the run names by ID (a guideline statement's patient facts, a past

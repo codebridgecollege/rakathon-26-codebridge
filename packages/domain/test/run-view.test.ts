@@ -218,6 +218,16 @@ describe("case 10: the same view as before, from facts", () => {
     expect(b.sentences!.at(-2)).toMatchObject({ text_cs: "Věta z nálezu. (ověřit)", key_finding: { verify: true } });
   });
 
+  it("brief: one made only of key findings says first that the AI summary is not available", () => {
+    const run = runOf("NO-010");
+    const f = run.facts.find((x) => x.kind === "imaging")!;
+    run.brief = { sentences: [{ text: "Nález.", facts: [f.id], key_finding: { verify: true } }], made_by: { model: null, prompt: null } };
+    const text = fromRun("10_pacient.pdf", "NO-010", run).brief!.text_cs!;
+    expect(text.startsWith("Shrnutí AI není k dispozici, uvedeny jsou jen nejnovější nálezy ze zpráv. Nález. (ověřit)")).toBe(true);
+    // With a sentence of the model's, no such lead.
+    expect(fromRun("10_pacient.pdf", "NO-010", runOf("NO-010")).brief!.text_cs).not.toContain("Shrnutí AI není k dispozici");
+  });
+
   // S01 (2026-12-20): undated plans of January's entry report sat among October's, in fact-ID order.
   it("timeline: an undated line carries its report's date, and undated lines go newest report first", () => {
     const run = runOf("NO-010");

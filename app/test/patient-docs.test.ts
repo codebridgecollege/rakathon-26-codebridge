@@ -218,6 +218,31 @@ describe("Dokumenty, the AI part", () => {
     expect(w.get("[data-left-out=prepared_case]").attributes("role")).toBe("alert");
   });
 
+  it("says on the document when the case built with its reading failed the format check", async () => {
+    const { w } = mountWith({ run: done, ai: ai({ facts: 27 }), left_out: "case_refused" });
+    await vi.waitFor(() => expect(w.find("[data-left-out=case_refused]").exists()).toBe(true));
+    expect(w.get("[data-left-out=case_refused]").text()).toBe(
+      "Do přehledu případu se nedostalo: případ se s tímto čtením nepodařilo sestavit, přehled proto ukazuje předchozí stav. Nahlaste to správci.",
+    );
+    expect(w.get("[data-left-out=case_refused]").attributes("role")).toBe("alert");
+  });
+
+  it("says on every document when the case's last update could not be built", async () => {
+    const { w } = mountWith({ run: done, ai: ai({ facts: 3 }), left_out: "case_stale" });
+    await vi.waitFor(() => expect(w.find("[data-left-out=case_stale]").exists()).toBe(true));
+    expect(w.get("[data-left-out=case_stale]").text()).toBe("Poslední aktualizaci případu se nepodařilo sestavit; přehled ukazuje předchozí stav. Nahlaste to správci.");
+  });
+
+  it("follows a finished reading until the case merge holds it, and shows a refusal without a reload", async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    // The merge is still going on the first two reads, then it is refused.
+    const { w } = mountWith(() => (++n < 3 ? { run: done, ai: ai({ facts: 27 }), merge_pending: true } : { run: done, ai: ai({ facts: 27 }), left_out: "case_refused" }));
+    for (let i = 0; i < 5 && !w.find("[data-left-out=case_refused]").exists(); i++) await vi.advanceTimersByTimeAsync(2500);
+    expect(w.find("[data-left-out=case_refused]").exists()).toBe(true);
+    expect(n).toBe(3);
+  });
+
   it("warns before an upload that a case on prepared data takes no new document into its overview", () => {
     const s = setupPatient(case10());
     useSessionStore().me!.features = { pipeline: true, keeps_uploads: false };

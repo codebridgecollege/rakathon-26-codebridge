@@ -507,12 +507,12 @@ every sentence against the facts it names:
   - a stage keeps its kind (clinical, pathological), and a stage at diagnosis is never called current;
 - no unknown reference and no pseudonymization placeholder.
 
-It drops what fails and never repairs it. A brief with no sentence left is `null`. Two alerts (kind `unclear`) keep a
+It drops what fails and never repairs it. Two alerts (kind `unclear`) keep a
 partial brief from reading as complete:
 - `brief_unverified_withheld` lists the facts of its kinds that are not verified, findings first;
 - `brief_sentences_dropped` gives the count of dropped sentences and the facts they named.
 
-**Key findings in the brief** (`withKeyFindings`). When the run has a brief, the brief step adds after the model's
+**Key findings in the brief** (`withKeyFindings`, through `finishBrief`). The brief step adds after the model's
 sentences one for each of the newest imaging facts and the newest diagnoses with a disease status (the facts of the
 latest date of each, a finding two reports restate counted once, unreadable or conflicting facts never, at most three)
 that no kept sentence states: the fact's own words with its date ("29.9.2026: MR mozek: další progrese
@@ -521,11 +521,28 @@ when the fact is not verified and no doctor confirmed it, and the view then adds
 model only sees verified facts: on synthetic patient S01 the MR that showed progression was marked for checking, and
 the brief ended with the chemotherapy cycles. The withheld alert still lists such a fact. Each added sentence passes
 the backing check like the model's, or is not added. The mark is set when the brief is composed, so a confirmation
-withdrawn later shows at the next case merge.
+withdrawn later shows at the next case merge. When the model wrote no sentence that stands (every one dropped, no
+verified fact to offer, no model for the org, a refusal a retry cannot change such as the budget, or a brief step that
+failed after its retries), the key findings alone are the brief, with `made_by` model and prompt `null`; a run with no
+such finding has no brief (`null`). The case merge composes this brief before the brief step, which replaces it. The
+view puts a fixed lead before such a brief ("Shrnutí AI není k dispozici, uvedeny jsou jen nejnovější nálezy ze
+zpráv."), so the overview, the MDT panel and the printed report never show the findings as the whole summary.
 
 Each alert's subject names its set of facts, so a newly withheld finding is a new alert that no earlier
-acknowledgement covers. Without a brief (no model, no verified fact, or a refusal a retry cannot change, such as the
-budget), the run is stored with neither alert.
+acknowledgement covers. A run with no brief is stored with neither alert.
+
+**A case merge that stores nothing.** When the validator refuses the run the case merge composed, the merge gives up
+after repeated stale attempts, or a step fails after its retries, nothing is stored and the case keeps its older run.
+The merge records it under `runs/<case>/refused.json`: when the last run it composed was composed (else when the
+merge started), and the issues as codes and paths (`gave_up`, `merge_failed` otherwise). So a run another merge stored
+after that is newer, and the case counts as up to date. The next stored run clears it. A run refused only
+because another was stored meanwhile is composed again, not recorded. While the record is newer than the current run,
+the document's pipeline status says `left_out: "case_refused"` on each document whose page reading or AI step ended
+after the current run was made and by the refused composition, and `"case_stale"` on the case's other documents. Both
+show as a warning on the document. `merge_pending` is true while a document's newest reading has ended, no run holds
+it and no failure covers it, so the page follows the merge, shows a refusal without a reload, and drops an older
+failure's warning once its own run is stored. A reading that no run holds 20 minutes after it ended counts as
+`case_refused`: its merge never ran or never ended.
 
 Known limit: a date or dose is checked against all of the sentence's facts together. So a sentence that names two
 therapies with their start dates swapped still passes.
