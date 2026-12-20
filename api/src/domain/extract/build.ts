@@ -74,6 +74,15 @@ export const NEG =
   /(?<![\p{L}])(bez|neg\.?|neguje|negovan\w*|negativ\w*|neprokaz\w*|nepotvrz\w*|nebyl\w*|nejsou|neni|zadn(?!i)\p{L}*|vyloucen\w*|nezjist\w*|nenalez\w*|nenachaz\w*|nezobraz\w*|nevid\w*|nema\w*|absenc\w*|nezvets\w*|chybi\w*|nezastizen\w*|nezachycen\w*|nepritomn\w*|ne)(?![\p{L}])|(?<!\d)0\s*\/\s*\d+|(?<![\p{L}\d])[cpy]{0,2}m0(?![\d])/u;
 // Wording of a request or a plan, on folded text.
 const NOT_DONE = /(objedn|zadan|zadost|planovan|indikovan|doporuc|k vysetreni|odeslan|bude provedeno|naplanovan)/;
+// A line of treatment as the document writes it, on folded text: "2. linie", "v 1. linii", "druhá linie". The line is
+// kept only when the quote says it: documents rarely number a first line, and "mg/m2" holds a "2" too.
+const LINE_WORDS: Record<string, number> = { prvn: 1, druh: 2, tret: 3, ctvrt: 4, pat: 5 };
+export function linesIn(foldedQuote: string): Set<number> {
+  const out = new Set<number>();
+  for (const m of foldedQuote.matchAll(/(?<![\p{L}\d])(\d{1,2})\s*\.\s*lini/gu)) out.add(Number(m[1]));
+  for (const m of foldedQuote.matchAll(/(?<![\p{L}])(prvn|druh|tret|ctvrt|pat)\p{L}*\s+lini/gu)) out.add(LINE_WORDS[m[1]!]!);
+  return out;
+}
 // "Histol. 9.12.2025" is the usual abbreviation, so the stem is "histol".
 const HISTOLOGY = /(histol|biops|bioptick|cytolog|patolog)/;
 const CONTRAINDICATION = /(kontraindik|nevhodn|nepodav|nekombin|nesmi|zakazan|vyvarovat|interakc|nedoporuc)/;
@@ -320,7 +329,8 @@ export async function draftDocument(o: {
 
       // Numbers the fact states must be in its quote; a TNM only as written.
       const qd = new Set(digitRuns(quote));
-      const stated = [f.tnm_as_written, f.value_as_written, f.grade, f.dose, f.strength, f.dosing, f.line != null ? String(f.line) : null];
+      // The line is checked on its own below (linesIn); here it would find the "2" of "mg/m2".
+      const stated = [f.tnm_as_written, f.value_as_written, f.grade, f.dose, f.strength, f.dosing];
       if (stated.flatMap(digitRuns).some((d) => !qd.has(d))) doubt("number_not_in_quote", "Číslo uvedené ve faktu není v citaci.");
       // A medication's strength and dosing must be written in the quote as stated (unit included: "75 µg" is not
       // "75 mg"), next to the drug: a list line holds several drugs, and a strength or a "1-0-1" from the neighbouring
@@ -415,7 +425,8 @@ export async function draftDocument(o: {
         _doubts: doubts,
         kind: f.kind,
         subject: f.kind === "family_history" ? "relative" : f.subject,
-        value: valueOf(f, stageKind),
+        // A line number the quote does not write is not kept: "not stated", never the model's guess.
+        value: valueOf({ ...f, line: f.line != null && linesIn(fq).has(f.line) ? f.line : null }, stageKind),
         date,
         status: f.status,
         negated,

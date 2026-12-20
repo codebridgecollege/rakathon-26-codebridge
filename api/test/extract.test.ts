@@ -355,6 +355,25 @@ describe("checks narrowed after S01", () => {
     expect(made.facts[0]).toMatchObject({ certainty: "verify", codes: [], certainty_reason: { code: "code_not_in_text" } });
   });
 
+  it("keeps a line of treatment only when the quote writes it", async () => {
+    const Q1 = "Adjuvantní temozolomid 150 mg/m2 D1-5 á 28 dní, 6 cyklů";
+    const Q2 = "Od 3.11.2026 lomustin ve 2. linii";
+    const Q3 = "Druhá linie: lomustin 110 mg/m2";
+    const r = await build(
+      [
+        // "mg/m2" holds a 2: the model's line 2 for an adjuvant plan is not kept, and no doubt is needed for it.
+        fact({ kind: "systemic_therapy", status: "planned", quote: Q1, text: "Adjuvantní temozolomid", line: 2 }),
+        fact({ kind: "systemic_therapy", quote: Q2, text: "lomustin", line: 2, date_as_written: "3.11.2026" }),
+        fact({ kind: "systemic_therapy", quote: Q3, text: "lomustin", line: 2 }),
+        // A line the quote writes otherwise is not taken either.
+        fact({ kind: "systemic_therapy", quote: Q2, text: "lomustin", line: 3 }),
+      ],
+      [page(1, `${P1}\n${Q1}\n${Q2}\n${Q3}`)],
+    );
+    expect(r.facts.map((f) => (f.value as { line: number | null }).line)).toEqual([null, 2, 2, null]);
+    expect(r.facts[0]!.certainty).toBe("clear");
+  });
+
   it("judges a done exam by its own clauses, not by a recommendation that follows it", async () => {
     const Q = "MR mozku 14.7.2026: zvětšení sycení v okolí resekční dutiny, nárůst edému, doporučena kontrola MR za 8-10 týdnů";
     const r = await build(
