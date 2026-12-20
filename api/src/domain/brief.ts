@@ -6,7 +6,7 @@
 // facts, so a partial brief never reads as complete. The case merge (workflows/process-case.ts) calls composeBrief in its
 // own step after the case rules and the composed views, before storeRun, where the model runs for the org.
 import type { Viewer } from "@codebridge/domain/access";
-import { acceptBrief, briefFacts, briefPrompt, withBriefAlerts, type AcceptedBrief } from "@codebridge/domain/extraction/brief";
+import { acceptBrief, briefFacts, briefPrompt, withBriefAlerts, withKeyFindings, type AcceptedBrief } from "@codebridge/domain/extraction/brief";
 import type { ExtractionRun } from "@codebridge/domain/extraction/types";
 import { callModel, ModelError } from "../services/model";
 import type { CaseIdentity } from "./pseudonymize";
@@ -67,7 +67,7 @@ export async function composeBrief(env: Env, req: BriefRequest, run: ExtractionR
     run: {
       ...composed,
       run: { ...run.run, stages: [...run.run.stages.filter((s) => s.name !== "compose_brief"), stage] },
-      brief: accepted.brief,
+      brief: accepted.brief && withKeyFindings(accepted.brief, run, { confirmed: req.confirmed }),
       // A question is drafted only when the referral states none; otherwise the run keeps what it had.
       question_draft: req.draftQuestion ? accepted.question : run.question_draft,
     },

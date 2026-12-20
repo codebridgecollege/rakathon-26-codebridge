@@ -1,7 +1,7 @@
 // What the brief's model may see and what of its answer is kept (src/extraction/brief.ts). The model is not called
 // here: answers are written by hand, as a model could write them, including the ways it goes wrong.
 import { describe, expect, it } from "vitest";
-import { acceptBrief, briefFacts, briefPrompt, droppedAlert, withBriefAlerts, withheldAlert, writtenSort, type Alert, type BriefAnswer, type DocumentSource, type Fact, type FactDate } from "../src/extraction/index";
+import { acceptBrief, briefFacts, briefPrompt, droppedAlert, withBriefAlerts, withheldAlert, withKeyFindings, writtenSort, type Alert, type BriefAnswer, type DocumentSource, type Fact, type FactDate } from "../src/extraction/index";
 
 function date(as_written: string | null): FactDate {
   if (!as_written) return { as_written: null, precision: null, sort: null };
@@ -154,5 +154,39 @@ describe("withheldAlert", () => {
     // Findings first: the left-out metastasis leads the list.
     expect(b.facts).toEqual([more.id, unsure.id]);
     expect(withheldAlert(run, briefFacts(run, { confirmed: [unsure.id] }))).toBeNull();
+  });
+});
+
+// S01 (2026-12-20): the MR that showed progression was marked for checking, the model never got it, and the brief
+// ended with the chemotherapy cycles. The newest imaging and disease status are now stated whatever the model wrote.
+describe("withKeyFindings", () => {
+  const brief = (facts: string[]) => ({ sentences: facts.map((f) => ({ text: "Věta.", facts: [f] })), made_by: { model: "m", prompt: "p" } });
+  const progression = fact("diagnosis", { text: "Progrese GBM dle RANO", disease_status: "progression", primary: true }, { date: date("9/2026") });
+  const lastMr = fact("imaging", { modality: "MR", region: "mozek", finding_text: "další progrese sytící se složky na 24 x 19 mm", response: null }, { date: date("29.9.2026"), status: "done", certainty: "verify" });
+  const facts = [mr, lastMr, progression, other];
+
+  it("adds the newest imaging and disease status the sentences leave out, in their own words, the unverified marked", () => {
+    const out = withKeyFindings(brief([mr.id]), { facts });
+    expect(out.sentences.slice(1)).toEqual([
+      { text: "9/2026: Progrese GBM dle RANO", facts: [progression.id], key_finding: { verify: false } },
+      { text: "29.9.2026: MR mozek: další progrese sytící se složky na 24 x 19 mm", facts: [lastMr.id], key_finding: { verify: true } },
+    ]);
+  });
+
+  it("adds nothing the sentences already state, marks nothing a doctor confirmed, and never states a quarantined fact", () => {
+    expect(withKeyFindings(brief([lastMr.id, progression.id]), { facts }).sentences).toHaveLength(2);
+    const confirmed = withKeyFindings(brief([progression.id]), { facts }, { confirmed: [lastMr.id] });
+    expect(confirmed.sentences[1]).toMatchObject({ facts: [lastMr.id], key_finding: { verify: false } });
+    // The quarantined CT of 24.9.2026 (another patient's page) is older here, but never stated either way.
+    const onlyOther = withKeyFindings(brief([]), { facts: [other] });
+    expect(onlyOther.sentences).toEqual([]);
+  });
+
+  it("writes sentences the format's backing check accepts", () => {
+    const out = withKeyFindings(brief([mr.id]), { facts });
+    const answer: BriefAnswer = { sentences: out.sentences.slice(1).map((x, k) => ({ text: x.text, facts: [`F${k + 1}`] })), question: null };
+    const accepted = acceptBrief(answer, { sources }, [progression, lastMr], new Map([["F1", progression.id], ["F2", lastMr.id]]), { model: null, prompt: null });
+    expect(accepted.dropped.filter((d) => d.sentence !== "question")).toEqual([]);
+    expect(accepted.brief?.sentences).toHaveLength(2);
   });
 });

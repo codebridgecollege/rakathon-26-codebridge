@@ -97,6 +97,35 @@ export function withheldAlert(run: Pick<ExtractionRun, "facts">, offered: readon
   };
 }
 
+/**
+ * The brief with the newest key findings stated, when its sentences do not state them: the newest imaging and the
+ * newest diagnosis with a disease status (progression, recurrence, remission), all facts of their latest date. The
+ * model only words verified facts, and drops a sentence its facts do not back, so the finding the MDT turns on (an MR
+ * that shows progression, read with a doubt) could otherwise be missing from the brief without a word (CLAUDE.md
+ * failure case: a critical fact left out of the summary). Each is added as its own sentence in its own words with its
+ * date, never reworded, after the model's; one not verified and not confirmed by a doctor is marked for checking.
+ * The withheld alert still lists it, since the model did not rest anything on it.
+ */
+export function withKeyFindings(brief: Brief, run: Pick<ExtractionRun, "facts">, options: BriefOptions = {}): Brief {
+  const confirmed = new Set(options.confirmed ?? []);
+  const replaced = supersededFacts(run.facts);
+  const stated = new Set(brief.sentences.flatMap((s) => s.facts));
+  const usable = run.facts.filter((f) => !f.quarantined && f.subject === "patient" && !replaced.has(f.id) && !!f.date.sort && f.certainty !== "conflicting");
+  const newest = (fs: Fact[]) => {
+    const top = fs.reduce((m, f) => (f.date.sort! > m ? f.date.sort! : m), "");
+    return fs.filter((f) => f.date.sort === top);
+  };
+  const keys = [
+    ...newest(usable.filter((f) => f.kind === "imaging" && (f.status === "done" || f.status === "documented"))),
+    ...newest(usable.filter((f) => f.kind === "diagnosis" && !!f.value.disease_status)),
+  ].filter((f) => !stated.has(f.id));
+  if (!keys.length) return brief;
+  const added: BriefSentence[] = keys
+    .sort((a, b) => cmp(a.date.sort!, b.date.sort!) || cmp(a.id, b.id))
+    .map((f) => ({ text: `${f.date.as_written}: ${factWords(f)}`, facts: [f.id], key_finding: { verify: f.certainty !== "clear" && !confirmed.has(f.id) } }));
+  return { ...brief, sentences: [...brief.sentences, ...added] };
+}
+
 /** The rule of the alert that says sentences of the brief were dropped because their facts did not back them. */
 export const BRIEF_DROPPED_RULE = "brief_sentences_dropped";
 

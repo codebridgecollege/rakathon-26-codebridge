@@ -208,6 +208,16 @@ describe("case 10: the same view as before, from facts", () => {
     expect(NEW.brief!.sentences).toHaveLength(sentences.length);
   });
 
+  it("brief: a key finding the brief step stated from a fact marked for checking says '(ověřit)'", () => {
+    const run = runOf("NO-010");
+    const f = run.facts.find((x) => x.kind === "imaging")!;
+    run.brief = { ...run.brief!, sentences: [...run.brief!.sentences, { text: "Věta z nálezu.", facts: [f.id], key_finding: { verify: true } }, { text: "Ověřený nález.", facts: [f.id], key_finding: { verify: false } }] };
+    const b = fromRun("10_pacient.pdf", "NO-010", run).brief!;
+    expect(b.text_cs).toContain("Věta z nálezu. (ověřit)");
+    expect(b.text_cs).not.toContain("Ověřený nález. (ověřit)");
+    expect(b.sentences.at(-2)).toMatchObject({ text_cs: "Věta z nálezu. (ověřit)", key_finding: { verify: true } });
+  });
+
   it("checks per section: found, nothing_found and not_run as the run says, with the unreadable pages", () => {
     const s = NEW.run!.sections;
     expect(s.labs!.result).toBe("found");

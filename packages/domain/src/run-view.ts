@@ -702,8 +702,11 @@ function brief(x: Ctx): { text_cs: string | null; refs: SourceRef[]; sentences: 
       if (n < 0) n = refs.push(r) - 1;
       return `[${n + 1}]`;
     });
-    parts.push(`${s.text}${marks.length ? ` ${marks.join(" ")}` : ""}`);
-    sentences.push({ text_cs: s.text, fact_ids: fs.map((f) => f.id) });
+    // A key finding the brief step stated from a fact marked for checking says so in the text, so it never reads as
+    // verified (withKeyFindings).
+    const text = s.key_finding?.verify ? `${s.text} (ověřit)` : s.text;
+    parts.push(`${text}${marks.length ? ` ${marks.join(" ")}` : ""}`);
+    sentences.push({ text_cs: text, fact_ids: fs.map((f) => f.id), ...(s.key_finding ? { key_finding: s.key_finding } : {}) });
   }
   return { text_cs: parts.length ? parts.join(" ") : null, refs, sentences };
 }
