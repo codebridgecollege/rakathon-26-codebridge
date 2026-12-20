@@ -68,7 +68,9 @@ def _named(m: re.Match[str]):
 
 
 _DATE_RES = [
-    (re.compile(r"([0-9]{4})-([0-9]{2})(?:-([0-9]{2}))?"), lambda m: (int(m[1]), int(m[2]), int(m[3]) if m[3] else None)),
+    # Bounded by non-digits and a real month, so a year range ("CHT 2003-2004") is two years, not 2003 month 20.
+    (re.compile(r"(?<![0-9])([0-9]{4})-([0-9]{2})(?:-([0-9]{2}))?(?![0-9])"),
+     lambda m: (int(m[1]), int(m[2]), int(m[3]) if m[3] else None) if 1 <= int(m[2]) <= 12 else None),
     (re.compile(r"(?<![0-9.,])([0-9]{1,2})\s?[.,]\s?([0-9]{1,2})\s?[.,]\s?([0-9]{4}|[0-9]{2})(?![0-9])"), lambda m: (_year(m[3]), int(m[2]), int(m[1]))),
     (re.compile(r"(?<![0-9.,])([0-9]{1,2})\.\s?([0-9]{1,2})\.(?!\s?[0-9])"), _dm),
     (re.compile(r"(?<![0-9/])([0-9]{1,2})/([0-9]{4}|[0-9]{2})(?![0-9/])"), _my),

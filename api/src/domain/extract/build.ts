@@ -87,8 +87,18 @@ export function linesIn(foldedQuote: string): Set<number> {
   for (const m of foldedQuote.matchAll(/(?<![\p{L}])(prvn|druh|tret|ctvrt|pat)(?:i|a|e|ou|y|eho|em)?\s+lini/gu)) out.add(LINE_WORDS[m[1]!]!);
   return out;
 }
-// "Histol. 9.12.2025" is the usual abbreviation, so the stem is "histol".
-const HISTOLOGY = /(histol|biops|bioptick|cytolog|patolog)/;
+// "Histol. 9.12.2025" is the usual abbreviation, so the stem is "histol". "Patologie" alone is no cue: "bez (hrubé)
+// patologie" is the usual "nothing abnormal" of a lab or an exam, so only the pathologist, the department or their
+// report counts.
+const HISTOLOGY = /(histol|histopatol|biops|bioptick|cytolog|ustav\w* patolog|patolog(?:a|em|ovi)(?!\p{L})|patologick\p{L}* (?:zprav|vysetren|anatom))/u;
+// A clause that names histology without one: "histologicky neověřen", "bez histologické verifikace", "doporučena
+// biopsie", "zasláno k histologickému vyšetření".
+const HISTOLOGY_NOT_DONE = /(neover|neproveden|zasl\p{L}* k|k (?:histolog|patolog|cytolog))/u;
+/** Whether a page states a histology: a cue in a clause that neither negates it nor only asks for it. */
+const statesHistology = (pageText: string) =>
+  fold(pageText)
+    .split(/[;\n]|[,.](?!\d)/)
+    .some((c) => HISTOLOGY.test(c) && !NEG.test(c) && !NOT_DONE.test(c) && !HISTOLOGY_NOT_DONE.test(c));
 const CONTRAINDICATION = /(kontraindik|nevhodn|nepodav|nekombin|nesmi|zakazan|vyvarovat|interakc|nedoporuc)/;
 // A number written with a decimal comma or point, and spaces around a unit, compare alike ("1,25 mg" ~ "1.25mg").
 const numberForm = (s: string) => s.replace(/(\d)\.(\d)/g, "$1,$2").replace(/(\d)\s+(?=\p{L})/gu, "$1");
@@ -404,7 +414,7 @@ export async function draftDocument(o: {
       const followUp = (c: string, i: number) => lastOwn >= 0 && i > lastOwn && !own.includes(c) && FOLLOW_UP.test(c);
       if (f.status === "done" && clauses.some((c, i) => NOT_DONE.test(c) && !followUp(c, i)))
         doubt("status_unclear", "Citace zní jako žádost nebo plán, ne jako provedené vyšetření.");
-      if (f.disease_status === "confirmed_histology" && !doc.pages.some((p) => HISTOLOGY.test(fold(p.text))))
+      if (f.disease_status === "confirmed_histology" && !doc.pages.some((p) => statesHistology(p.text)))
         doubt("histology_not_in_document", "Potvrzení histologií dokument neuvádí.");
       if (said.length >= 2 && said.filter((w) => fq.includes(w)).length / said.length < 0.5)
         doubt("text_not_in_quote", "Citace neobsahuje to, co fakt tvrdí; ověřte ve zdroji.");
