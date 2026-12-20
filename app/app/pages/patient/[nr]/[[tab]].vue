@@ -41,7 +41,9 @@ watch(
     if (phase !== "ready") return;
     const p = row.value;
     if (!p) {
-      // A case this user may not see, or a number that is no case: back to the list, as an unknown link does today.
+      // A case this user may not see, or a number that is no case: back to the list, saying why. It never tells the two
+      // apart, so the address does not reveal whether a case exists outside the user's list.
+      toast($t("patient-route-unknown", { nr: nr.value }));
       void router.replace("/patients");
       return;
     }

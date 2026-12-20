@@ -145,8 +145,8 @@ export const intake = new Hono<AppEnv>()
       const prep = await (await c.env.DOCS.get(`fixtures/${fid}/prepared.json`))?.json<Prepared>();
       // A prepared file from before the codebridge.extraction/2 seed counts as missing: the seed writes the new one.
       if (!prep || prep.schema !== PREPARED_SCHEMA) throw new ApiError(503, "seed_missing", "Předem připravená data ukázkového pacienta na serveru chybí; spusťte seed (api/AGENTS.md).");
-      // The case row's sources name an uploaded file as "@upload:<name>"; each becomes that upload: its own file name,
-      // and its document ID, which opens it. A placeholder left over (an upload the verdict does not know) is a bug.
+      // The case row's sources name a prepared file as "@upload:<name>"; each becomes the upload matched to it: the
+      // upload's own file name, and its document ID, which opens it. A placeholder left over (an upload the verdict does not know) is a bug.
       const toUpload = (o: unknown): unknown => {
         if (Array.isArray(o)) return o.map(toUpload);
         if (!o || typeof o !== "object") return o;
@@ -156,7 +156,8 @@ export const intake = new Hono<AppEnv>()
           const name = f.slice("@upload:".length);
           const docId = verdict.docByUpload[name];
           if (!docId) throw E.internal();
-          return { ...out, file: name, doc: docId };
+          // The upload was matched by its content, so it may carry another name than the prepared file: its own wins.
+          return { ...out, file: docs.find((d) => d.id === docId)?.file_name ?? name, doc: docId };
         }
         return out;
       };

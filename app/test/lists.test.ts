@@ -16,6 +16,7 @@ import { briefOf, dxLine, questionOf } from "../app/lib/case-brief";
 import { setApi } from "../app/lib/api";
 import { useSessionStore } from "../app/stores/session";
 import { usePatientsStore } from "../app/stores/patients";
+import { useCasesStore } from "../app/stores/cases";
 import { useWorkflowStore } from "../app/stores/workflow";
 import { useAttendanceStore } from "../app/stores/attendance";
 import { useListViewStore } from "../app/stores/listView";
@@ -435,5 +436,31 @@ describe("Administrace: waking the page reader", () => {
     second.w.unmount();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(k).toBe(1);
+  });
+});
+
+describe("the case a source's document belongs to", () => {
+  // Two loaded cases that each hold a file named "10_pacient.pdf": the challenge's own case, and a new case the same
+  // file was uploaded into. File names are the uploader's own, so they never decide which case a source is in.
+  const doc = (id: string, file: string) => ({ id, file, page_count: 1, note_cs: null, parts: [] });
+  const load = () => {
+    setActivePinia(createPinia());
+    const cases = useCasesStore();
+    for (const [file, id, docs] of [
+      ["10_pacient.pdf", "NO-010", [doc("10_pacient", "10_pacient.pdf")]],
+      ["NO-101", "NO-101", [doc("up-9", "10_pacient.pdf")]],
+    ] as const)
+      Object.assign(cases.caseOf(file), { state: "ready", data: { file, id, extraction: null, documents: docs }, error: null, loadedAt: 1 });
+    return cases;
+  };
+
+  it("goes by the document ID, and asks the case on screen first for a file name", () => {
+    const cases = load();
+    expect(cases.caseFileOfDoc("10_pacient.pdf", "up-9", "10_pacient.pdf")).toBe("NO-101");
+    expect(cases.caseFileOfDoc("10_pacient.pdf", "10_pacient", "NO-101")).toBe("10_pacient.pdf");
+    expect(cases.caseFileOfDoc("10_pacient.pdf", null, "NO-101")).toBe("NO-101");
+    expect(cases.caseFileOfDoc("10_pacient.pdf", null, "10_pacient.pdf")).toBe("10_pacient.pdf");
+    expect(cases.caseFileOfDoc("jiny.pdf", null, "NO-101")).toBeNull();
+    expect(cases.caseFileOfDoc(null, "up-unknown", "NO-101")).toBeNull();
   });
 });

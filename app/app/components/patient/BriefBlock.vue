@@ -22,6 +22,10 @@ import DiscussionCard from "../discussion/DiscussionCard.vue";
 
 const { $t } = useFluent();
 const c = usePatient();
+// A case made by "Nový pacient" is filed under its case number, which is no file: its stored documents are counted
+// instead of naming the key as the source.
+const storedDocs = computed(() => new Set((c.cd.value?.documents?.documents ?? []).map((d) => d.document_id ?? d.file)).size);
+const keyIsFile = computed(() => c.p.value.file !== c.p.value.caseNo);
 const view = usePatientViewStore();
 const overlay = useOverlayStore();
 // A case with nothing processed offers the next step instead of an empty page.
@@ -78,7 +82,7 @@ const processed = computed(() => {
         <p class="muted small" style="margin:0 0 10px">{{ $t("patient-empty-expect") }}</p>
         <button v-if="c.canSetStatus.value" class="btn" @click="openUpload">{{ $t("patient-empty-upload") }}</button>
       </div>
-      <p class="muted small" style="margin:0"><span v-if="c.cd.value?.note_cs" lang="cs">{{ c.cd.value.note_cs }}</span><template v-else>{{ $t("patient-brief-from-list") }}</template> {{ $t("patient-brief-source", { file: c.p.value.file, pages: c.p.value.pages || "?" }) }}</p>
+      <p class="muted small" style="margin:0"><span v-if="c.cd.value?.note_cs" lang="cs">{{ c.cd.value.note_cs }}</span><template v-else>{{ $t("patient-brief-from-list") }}</template> <template v-if="keyIsFile">{{ $t("patient-brief-source", { file: c.p.value.file, pages: c.p.value.pages || "?" }) }}</template><template v-else>{{ $t("patient-docs-source") }}{{ $t("patient-docs-source-uploaded", { n: storedDocs }) }}</template></p>
     </template>
     <TimelineCard v-if="c.sec.value.timeline" inline />
     <SrcList :list="sources" />

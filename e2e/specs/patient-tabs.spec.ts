@@ -29,6 +29,7 @@ test("an address that names no case number opens the patient list, not a case gu
   // "10" is part of the seeded case's key (10_pacient.pdf); the address names cases by number only.
   await app.open("patient/10/labs");
   await expect(app.page).toHaveURL(/\/patients$/);
+  await expect(app.page.getByText("Pacient s číslem 10 ve vašem seznamu není.")).toBeVisible();
 });
 
 test("the synthetic patient lists every tab, and one its data does not support says there is not enough data", async ({ app }) => {

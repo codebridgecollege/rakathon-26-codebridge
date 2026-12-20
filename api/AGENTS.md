@@ -79,7 +79,7 @@ app's route paths to `/`. Any other path is the 404 page, so there is no SPA fal
 for the static routes (`patients/index.html`, ...) are deleted, or `/patients/` would serve the app without the
 policy. `run_worker_first` lists `/api/*` and `/auth/*` only (the login, section "Login"), so every static file comes
 from the assets binding with these headers; the login pages set their own (`src/auth/pages.ts`). Check after any change:
-`curl -sI http://localhost:8787/`, `curl -sI http://localhost:8787/patient/10/labs` and `npm --prefix e2e test`
+`curl -sI http://localhost:8787/`, `curl -sI http://localhost:8787/patient/NO-010/labs` and `npm --prefix e2e test`
 (`specs/serving.spec.ts`).
 
 ## Data: D1, R2 and the seed (step 2)
@@ -474,7 +474,7 @@ phone link `/u#<token>` still works. 302 and not 301, so browsers do not cache i
 
 ```
 npx --prefix api wrangler pages dev api/pages-redirect --port 8860
-curl -sI 'http://localhost:8860/patient/10/labs?x=1'   # 302, location .../patient/10/labs?x=1
+curl -sI 'http://localhost:8860/patient/NO-010/labs?x=1'   # 302, location .../patient/NO-010/labs?x=1
 ```
 
 ## Organizations (AUTH.md steps 1 and 2)

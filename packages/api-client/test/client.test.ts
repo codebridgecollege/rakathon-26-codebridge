@@ -159,7 +159,7 @@ describe("writes", () => {
   });
 
   it("sends a new referral with its idempotency key", async () => {
-    const m = mockFetch([201, { data: { case_id: "NO-012", file: "12_novy.pdf", intake: true }, data_epoch: 1, state: {} }]);
+    const m = mockFetch([201, { data: { case_id: "NO-012", file: "NO-012", intake: true }, data_epoch: 1, state: {} }]);
     const r = await createApiClient({ fetch: m.fn }).createCase({ first_name: "A", last_name: "B", birth_number: "111111/1111", consent: true, intake: true }, "key-1");
     expect(r.data.case_id).toBe("NO-012");
     expect(headersOf(m.calls[0]!).get("Idempotency-Key")).toBe("key-1");

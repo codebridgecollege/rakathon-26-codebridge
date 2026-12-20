@@ -43,7 +43,7 @@ export const useSourceStore = defineStore("source", () => {
     // documents (the open case, or the loaded case that holds the file), never derived from the name: a file is named
     // however the hospital or the uploader named it. One the list does not know cannot be opened, and the viewer says so.
     const cases = useCasesStore();
-    const doc = r.doc || cases.readyData(cases.caseFileOfDoc(file) ?? fallbackFile)?.documents.find((d) => d.file === file)?.id || null;
+    const doc = r.doc || cases.readyData(cases.caseFileOfDoc(file, null, fallbackFile) ?? fallbackFile)?.documents.find((d) => d.file === file)?.id || null;
     if (!doc) {
       toast(t("patient-src-unavailable"));
       return;

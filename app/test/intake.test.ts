@@ -25,7 +25,7 @@ const nav = { openPatient: vi.fn(), showList: vi.fn() };
 function server(over: Record<string, unknown> = {}) {
   let docN = 0;
   const m = mockApi({
-    "/cases": (_u: string, init: RequestInit) => [201, ok({ case_id: "NO-012", file: "12_novy.pdf", intake: JSON.parse(String(init.body)).intake === true })],
+    "/cases": (_u: string, init: RequestInit) => [201, ok({ case_id: "NO-012", file: "NO-012", intake: JSON.parse(String(init.body)).intake === true })],
     "/cases/NO-012/documents": (_u: string, init: RequestInit) => {
       const name = decodeURIComponent(new Headers(init.headers).get("X-File-Name") ?? "");
       return [201, ok({ document: doc(`doc${++docN}`, name) })];
@@ -104,7 +104,7 @@ describe("the referral", () => {
 
   it("reuses the idempotency key after a lost answer, and takes a new one for a changed referral", async () => {
     let n = 0;
-    const m = server({ "/cases": () => (++n === 1 ? new Promise((_, rej) => rej(new TypeError("Failed to fetch"))) : [201, ok({ case_id: "NO-012", file: "12_novy.pdf", intake: true })]) });
+    const m = server({ "/cases": () => (++n === 1 ? new Promise((_, rej) => rej(new TypeError("Failed to fetch"))) : [201, ok({ case_id: "NO-012", file: "NO-012", intake: true })]) });
     const s = await openFilled();
     await s.next();
     expect(s.step).toBe(0);
@@ -146,7 +146,7 @@ describe("the referral", () => {
       "/cases": () =>
         ++n === 1
           ? [409, { error: { code: "duplicate_birth_number", message_cs: "Pacient s tímto rodným číslem už v databázi je.", current: { case_id: "NO-099", file: "99_pacient.pdf" } } }]
-          : [201, ok({ case_id: "NO-012", file: "12_novy.pdf", intake: true })],
+          : [201, ok({ case_id: "NO-012", file: "NO-012", intake: true })],
     });
     const s = await openFilled();
     await s.next();
@@ -273,7 +273,7 @@ describe("discarding", () => {
 
   it("a case created after the dialog closed is discarded at once", async () => {
     const hold = deferred<unknown>();
-    const m = server({ "/cases": () => hold.promise.then(() => [201, ok({ case_id: "NO-012", file: "12_novy.pdf", intake: true })]) });
+    const m = server({ "/cases": () => hold.promise.then(() => [201, ok({ case_id: "NO-012", file: "NO-012", intake: true })]) });
     const s = await openFilled();
     const p = s.next();
     s.close();
@@ -318,7 +318,7 @@ describe("processing and completion", () => {
     vi.useFakeTimers();
     server({
       "/cases/NO-012/intake": () => ({ case_id: "NO-012", ready: false, fixture_id: null, expected: 0, present: 0, missing_cs: [], reason_cs: "", documents: [] }),
-      "/cases/NO-012/intake/complete": () => ok({ case_id: "NO-012", attached: false, run_id: null, reason_cs: "", documents: 1 }, { patient: row(12, { id: "NO-012", file: "12_novy.pdf" }) }),
+      "/cases/NO-012/intake/complete": () => ok({ case_id: "NO-012", attached: false, run_id: null, reason_cs: "", documents: 1 }, { patient: row(12, { id: "NO-012", file: "NO-012" }) }),
     });
     const s = await openFilled();
     await s.next();
@@ -366,7 +366,7 @@ describe("closing while busy", () => {
 describe("user switch", () => {
   it("discards a referral still on its way under the user who made it", async () => {
     const hold = deferred<unknown>();
-    const m = server({ "/cases": () => hold.promise.then(() => [201, ok({ case_id: "NO-012", file: "12_novy.pdf", intake: true })]) });
+    const m = server({ "/cases": () => hold.promise.then(() => [201, ok({ case_id: "NO-012", file: "NO-012", intake: true })]) });
     m.api.setUser("d2p1");
     const s = await openFilled();
     void s.next();

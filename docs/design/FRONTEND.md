@@ -522,7 +522,7 @@ to it:
 - **Install scripts.** npm 11 lists `esbuild`, `workerd` and `vue-demi` as having unapproved install scripts. None is
   needed: the build and `wrangler dev` work without them (`app/README.md`). CI's npm 10 runs them as before.
 - **After a deploy:** check `/`, `/u` and
-  `curl -sI https://<worker-host>/` and `curl -sI https://<worker-host>/patient/10/labs` for the policy; run the e2e suite against a preview alias first
+  `curl -sI https://<worker-host>/` and `curl -sI https://<worker-host>/patient/NO-010/labs` for the policy; run the e2e suite against a preview alias first
   (`E2E_BASE_URL=https://<preview-host>/ E2E_ALLOW_RESET=<preview-host>`). Umami is not in the app; adding it needs `script-src` and `connect-src` for its
   host.
 

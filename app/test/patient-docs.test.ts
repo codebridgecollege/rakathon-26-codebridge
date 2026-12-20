@@ -156,7 +156,7 @@ describe("Dokumenty", () => {
     const on = mountInCase(TabDocuments, s);
     expect(on.findAll("button").filter((b) => b.text() === "Přečíst dokument")).toHaveLength(1);
     // Uploaded files: the count of PDFs; the pages of all stored files.
-    expect(on.get(".head .muted.small").text()).toBe("Zdroj: 2 nahraná PDF, 3 strany");
+    expect(on.get(".head .muted.small").text()).toBe("Zdroj: 2 nahrané dokumenty, 3 strany");
   });
 
   // An upload keeps the uploader's file name ("patient_007.docx"), so the reading is asked for by the document's ID, not

@@ -245,8 +245,8 @@ const factsOf = (x: Ctx, ids: string[]) => ids.map((id) => x.facts.get(id)).filt
 const byDate = (a: Fact, b: Fact) => (a.date.sort ? 0 : 1) - (b.date.sort ? 0 : 1) || String(a.date.sort || "").localeCompare(String(b.date.sort || ""));
 
 /**
- * A source as the view's pointer: the stored file (its stored name when the document list gives it, else the PDF named
- * by the document ID), the page, the quote and the part, or a NIS record (no page).
+ * A source as the view's pointer: the stored document's ID, its own file name when the document list gives it (none
+ * otherwise), the page, the quote and the part, or a NIS record (no page).
  */
 function refOf(s: Source, fileOf: (documentId: string) => string | undefined): SourceRef {
   if (s.type === "document") return { file: fileOf(s.document_id), doc: s.document_id, page: s.page, quote: s.quote, part: s.part };

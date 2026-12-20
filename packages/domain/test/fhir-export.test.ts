@@ -180,6 +180,10 @@ describe("fhirBundle", () => {
       { url: "https://github.com/codebridgecollege/rakathon-26-codebridge/fhir/StructureDefinition/source-quote", valueString: "B_KREA 4,130" },
     ]);
     expect(byUrl(b, pv.entity[0].what.reference)).toMatchObject({ resourceType: "DocumentReference", content: [{ attachment: { url: "10_pacient.pdf" } }] });
+    // One reference per stored document, and no media type guessed from the file name.
+    const refs = b.entry.filter((e: Item) => e.resource.resourceType === "DocumentReference");
+    expect(refs).toHaveLength(1);
+    expect(refs[0].resource.content[0].attachment.contentType).toBeUndefined();
   });
 
   it("is a preliminary Composition with the fixed sections, and empty sections say the gap", () => {

@@ -84,7 +84,6 @@ export function fhirBundle(input: FhirInput, deps: FhirDeps): Json {
   const { now, t } = deps;
   const r = cd.record;
   const c = {
-    file: cd.file,
     patient: { ...(r?.patient || {}), name: p.name, birth_date: p.birth } as Item,
     diagnosis: r?.diagnosis,
     sections: r?.sections || {},
@@ -115,12 +114,28 @@ export function fhirBundle(input: FhirInput, deps: FhirDeps): Json {
   const docs: Record<string, string> = {};
   // Assigned right after the Device, before any DocumentReference is made; docRef() reads it when called.
   let patient = "";
-  const docRef = (file: string) =>
-    docs[file] ||
-    (docs[file] = add(
-      { resourceType: "DocumentReference", status: "current", subject: ref(patient), content: [{ attachment: { contentType: "application/pdf", url: file, title: file } }] },
-      t("patient-fhir-doc-text", { file: String(file) }),
-    ));
+  // One DocumentReference per stored document, keyed by its ID and titled by its own file name. A source without an
+  // ID is matched to the case's documents by file name. The case data has no media type, so none is stated: it is
+  // never guessed from the name.
+  const stored = cd.documents?.documents ?? [];
+  const docRef = (s: { doc?: string | null; file?: string | null }) => {
+    const doc = s.doc ?? stored.find((d) => s.file && d.file === s.file)?.document_id ?? null;
+    const file = s.file ?? stored.find((d) => doc && d.document_id === doc)?.file ?? null;
+    const key = doc ?? file ?? "";
+    return (
+      docs[key] ||
+      (docs[key] = add(
+        {
+          resourceType: "DocumentReference",
+          status: "current",
+          ...(doc ? { identifier: [{ value: doc }] } : {}),
+          subject: ref(patient),
+          content: [{ attachment: file ? { url: file, title: file } : {} }],
+        },
+        t("patient-fhir-doc-text", { file: String(file ?? doc ?? "") }),
+      ))
+    );
+  };
   // One Provenance per target; "element" points at one summary sentence inside the Composition's narrative.
   const prov = (target: string, sources: (SourceRef | null | undefined)[] | undefined, activity?: string | null, element?: string) => {
     const src = (sources || []).filter(Boolean) as SourceRef[];
@@ -134,7 +149,7 @@ export function fhirBundle(input: FhirInput, deps: FhirDeps): Json {
         agent: [{ type: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/provenance-participant-type", code: "assembler" }] }, who: ref(assistant) }],
         entity: src.map((s) => ({
           role: "source",
-          what: ref(docRef(s.file as string)),
+          what: ref(docRef(s)),
           extension: [{ url: FHIR_EXT("source-page"), valueInteger: +s.page }, ...(s.quote ? [{ url: FHIR_EXT("source-quote"), valueString: s.quote }] : [])],
         })),
       },
@@ -161,7 +176,7 @@ export function fhirBundle(input: FhirInput, deps: FhirDeps): Json {
   // identity; case data that still carries one (a local extraction) is the fallback.
   prov(patient, [p.identitySource ?? (c.patient.source as SourceRef | undefined)]);
   const subj = ref(patient);
-  docRef(c.file);
+  for (const d of stored) if (d.document_id || d.file) docRef({ doc: d.document_id, file: d.file });
   const ids = { observations: [] as string[], procedures: [] as string[], medications: [] as string[], conditions: [] as string[], labs: [] as string[], issues: [] as string[], flags: [] as string[] };
   // The diagnosis date comes from the timeline's diagnosis event, with that event's source.
   const dxEv = c.timeline.find((x) => x.type === "diagnosis"),
@@ -193,7 +208,7 @@ export function fhirBundle(input: FhirInput, deps: FhirDeps): Json {
         author: ref(assistant),
         code: { coding: [{ system: FHIR_SYS.flag, code: kind }] },
         detail: text,
-        ...((sources || []).length ? { implicated: [...new Set(sources!.map((s) => docRef(s.file as string)))].map(ref) } : {}),
+        ...((sources || []).length ? { implicated: [...new Set(sources!.map((s) => docRef(s)))].map(ref) } : {}),
       },
       t("patient-fhir-issue-text", { text }),
     );

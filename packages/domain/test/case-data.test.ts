@@ -47,6 +47,22 @@ describe("case data", () => {
     // A reference without a file points into the open case.
     expect(docTitle({ page: 1 }, docs, "10_pacient.pdf")).toBe("Zpráva");
   });
+
+  it("names a reference by its document ID when two documents hold the same page and no file name tells them apart", () => {
+    const list = {
+      documents: [
+        { title_cs: "Ambulantní zpráva", document_id: "up-1", part_id: "up-1/p0", pages: [1] },
+        { title_cs: "Histologie", document_id: "up-2", part_id: "up-2/p0", pages: [1] },
+      ],
+      pages: 2,
+      note: null,
+    };
+    let asked: [string, string | undefined] | null = null;
+    const docs = (f: string, doc: string | undefined) => ((asked = [f, doc]), list);
+    expect(docTitle({ doc: "up-2", page: 1 }, docs, "NO-112")).toBe("Histologie");
+    // The lookup is told the document ID, so it can find the case that holds it.
+    expect(asked).toEqual(["NO-112", "up-2"]);
+  });
 });
 
 describe("tab data", () => {

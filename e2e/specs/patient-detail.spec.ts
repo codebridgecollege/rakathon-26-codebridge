@@ -56,7 +56,7 @@ test("brief shows the summary, the current state and the missing-documents warni
 });
 
 test("an unprocessed case says its missing documents were not checked", async ({ app }) => {
-  await app.open("patient/2/overview");
+  await app.open("patient/NO-002/overview");
   await expect(app.main.getByRole("heading", { level: 1, name: /Kotěrová Jaroslava/ })).toBeVisible();
   await expect(app.main.getByText("⚠ Chybějící podklady nezkontrolovány (případ nezpracován)")).toBeVisible();
   await expect(app.main.getByRole("button", { name: /Upozornění · chybí podklady/ })).toHaveCount(0);

@@ -137,7 +137,7 @@ def build(admin_user: str) -> tuple[list[str], list[dict]]:
         objects.append({"key": key, "body": pdf})
         sql.append(insert("patients", {"id": pid, "org_id": ORG, "full_name": f"{p['first']} {p['last']}", "name_as_written": f"{p['last']} {p['first']}", "birth_number": rc,
                                        "birth_as_written": p["birth"], "sex": p["sex"], "sex_certainty": "stated", "data_origin": "codebridge_synthetic", "created_at": AT}))
-        sql.append(insert("cases", {"id": case, "org_id": ORG, "case_no": nr, "patient_id": pid, "source_file": f"{100 + i}_novy.pdf", "list_order": i, "status": "scheduled", "processing_level": "none",
+        sql.append(insert("cases", {"id": case, "org_id": ORG, "case_no": nr, "patient_id": pid, "source_file": nr, "list_order": i, "status": "scheduled", "processing_level": "none",
                                     "question_text": p["question"], "question_explicit": 1, "diagnosis_text": "Čeká na kontrolu lékařem", "referring_dept": p["dept"], "referring_dept_is_example": 0,
                                     "owner_user_id": admin_user, "owner_name": "Hudecová", "owner_is_example": 0, "submitted_on": "2026-10-12", "submitted_is_example": 0, "updated_on": "2026-10-12",
                                     "created_by": admin_user, "created_at": AT}))

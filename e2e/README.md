@@ -139,7 +139,7 @@ changed.
 ## Rules for the specs
 
 1. A change to the app's wording is a change to the suite in the same commit.
-2. Specs name routes without a leading slash (`app.open("patient/10/labs")`); the first `open()` loads the page,
+2. Specs name routes without a leading slash (`app.open("patient/NO-010/labs")`); the first `open()` loads the page,
    later ones change the address with the browser's history API without a load, because the demo user picked in the
    header lives in the page.
 3. A spec changes only where the app's behaviour changed on purpose, and the commit says so.

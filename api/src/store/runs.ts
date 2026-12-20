@@ -346,12 +346,13 @@ export async function confirmedFactIds(db: D1Database, org: string, run: Extract
 }
 
 /** One row of the case's question basis as the question box shows it (cases.question_basis_json). */
-// `doc` opens the passage; `file` is the document's own file name, which the question box names.
-export type QuestionBasisRow = { role: string; quote: string; source: { file: string | null; doc: string; page: number } };
+// `doc` opens the passage; `file` is the document's own file name, which the question box names. The seed's passages
+// name their PDF only.
+export type QuestionBasisRow = { role: string; quote: string; source: { file: string | null; doc?: string; page: number } };
 
 /**
  * The drafted question's basis as quotes: for each basis fact, its first passage in a document, so the question box
- * shows what the draft rests on and can open it. `fileOf` names a document's file as the case view keys it.
+ * shows what the draft rests on and can open it. `fileOf` gives a document's own file name, null when it is not known.
  */
 export function questionBasisRows(run: ExtractionRun, fileOf: (documentId: string) => string | null): QuestionBasisRow[] {
   const facts = new Map(run.facts.map((f) => [f.id, f]));

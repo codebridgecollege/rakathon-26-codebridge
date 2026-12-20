@@ -115,8 +115,8 @@ export function providePatient(file: ComputedRef<string>, t: T): PatientCtx {
         ? t("patient-src-nis-title", { resource: r.nis.resource })
         : docTitleOf(
         r,
-        (f) => {
-          const c = cases.caseFileOfDoc(f);
+        (f, doc) => {
+          const c = cases.caseFileOfDoc(f, doc, file.value);
           const e = c ? cases.entries.get(c) : undefined;
           return e?.state === "ready" && e.data ? fromExtraction(e.data.file, e.data.id, e.data.extraction, e.data.documents).documents : null;
         },

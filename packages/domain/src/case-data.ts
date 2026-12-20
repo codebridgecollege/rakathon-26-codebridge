@@ -154,9 +154,9 @@ export const refAt = (cd: CaseData | null | undefined, i: unknown): SourceRef | 
 
 // The title of the document a reference points into, found through the case that holds the file; the file name when
 // the document list does not know the page. `fallbackFile` is the open case's file, for a reference without a file.
-export function docTitle(r: SourceRef, docsOf: (file: string) => CaseData["documents"] | null, fallbackFile: string): string {
+export function docTitle(r: SourceRef, docsOf: (file: string, doc: string | undefined) => CaseData["documents"] | null, fallbackFile: string): string {
   const f = r.file || fallbackFile;
-  const docs = docsOf(f)?.documents || [];
+  const docs = docsOf(f, r.doc)?.documents || [];
   // The part the source names wins: two parts may share a page (the lab sheet on page 3 of the outpatient report).
   const onPage = (x: DocumentInfo) => (x.pages || []).includes(Number(r.page));
   const d =
