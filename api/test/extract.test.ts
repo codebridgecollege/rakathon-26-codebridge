@@ -346,11 +346,12 @@ describe("checks narrowed after S01", () => {
     expect(r.facts[2]!.certainty_reason?.code).toBe("negation_unclear");
   });
 
-  it("finds a report's code on its other page, and still drops a code the report does not print", async () => {
+  it("does not doubt a fact for a code printed on the report's other page, and still marks a code no page prints", async () => {
     const p1 = page(1, `${P1}\nDiagnózy: C71.1 Zhoubný novotvar čelního laloku`);
     const p2 = page(2, "Zhodnocení: Progrese GBM dle RANO 9/2026 po ukončení adjuvantního temozolomidu.");
     const kept = await build([fact({ part: 2, quote: "Progrese GBM dle RANO 9/2026", text: "Progrese glioblastomu dle RANO", code: "C71.1" })], [p1, p2]);
-    expect(kept.facts[0]).toMatchObject({ certainty: "clear", codes: [{ code: "C71.1", system: "mkn-10" }] });
+    // The code stays with the diagnosis line on page 1; the conclusion on page 2 keeps its certainty without it.
+    expect(kept.facts[0]).toMatchObject({ certainty: "clear", codes: [] });
     const made = await build([fact({ part: 2, quote: "Progrese GBM dle RANO 9/2026", text: "Progrese glioblastomu dle RANO", code: "C71.9" })], [p1, p2]);
     expect(made.facts[0]).toMatchObject({ certainty: "verify", codes: [], certainty_reason: { code: "code_not_in_text" } });
   });
@@ -372,6 +373,45 @@ describe("checks narrowed after S01", () => {
     );
     expect(r.facts.map((f) => (f.value as { line: number | null }).line)).toEqual([null, 2, 2, null]);
     expect(r.facts[0]!.certainty).toBe("clear");
+  });
+
+  // The review's probes (2026-12-20): what the narrowed checks must still catch.
+  it("still marks a tumour stated next to a negation, whatever negation the fact's own text holds", async () => {
+    const Q1 = "Histologie: adenokarcinom nepotvrzen, ALK negativní";
+    const Q2 = "V resekátu není karcinom, okraje bez tumoru";
+    const r = await build(
+      [
+        fact({ kind: "histology", quote: Q1, text: "adenokarcinom, ALK negativní", tumour_type: "adenokarcinom" }),
+        fact({ kind: "histology", quote: Q2, text: "karcinom, okraje bez tumoru" }),
+      ],
+      [page(1, `${P1}\n${Q1}\n${Q2}`)],
+    );
+    expect(r.facts.map((f) => [f.certainty, f.certainty_reason?.code])).toEqual([
+      ["verify", "negation_unclear"],
+      ["verify", "negation_unclear"],
+    ]);
+  });
+
+  it("still marks a done exam whose quote orders or recommends it, however the clauses split", async () => {
+    const quotes = ["MR mozku: objednáno na 5.1.2027", "CT hrudníku, objednáno", "PET/CT: k vyšetření odesláno", "Kolonoskopie; doporučena"];
+    const r = await build(
+      quotes.map((q) => fact({ kind: "imaging", status: "done", quote: q, text: q.split(/[:,;]/)[0]!, modality: "MR" })),
+      [page(1, `${P1}\n${quotes.join("\n")}`)],
+    );
+    expect(r.facts.map((f) => f.certainty_reason?.code)).toEqual(["status_unclear", "status_unclear", "status_unclear", "status_unclear"]);
+  });
+
+  it("never attaches another page's code, without doubting the fact for it", async () => {
+    const p1 = page(1, `${P1}\nDiagnózy: C20 Zhoubný novotvar konečníku, I10 Hypertenze, E11 DM`);
+    const p2 = page(2, "Závěr: progrese tumoru rekta.");
+    const r = await build([fact({ part: 2, quote: "progrese tumoru rekta", text: "progrese tumoru rekta", code: "I10" })], [p1, p2]);
+    expect(r.facts[0]).toMatchObject({ certainty: "clear", codes: [] });
+  });
+
+  it("reads no line from a date or from 'patologická linie'", async () => {
+    const Q = "Kontrola 1.12. linie zavedena; patologická linie bez nálezu";
+    const r = await build([fact({ kind: "systemic_therapy", quote: Q, text: "kontrola", line: 12 }), fact({ kind: "systemic_therapy", quote: Q, text: "linie", line: 5 })], [page(1, `${P1}\n${Q}`)]);
+    expect(r.facts.map((f) => (f.value as { line: number | null }).line)).toEqual([null, null]);
   });
 
   it("judges a done exam by its own clauses, not by a recommendation that follows it", async () => {

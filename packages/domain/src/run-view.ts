@@ -688,7 +688,8 @@ function timeline(x: Ctx): TimelineEvent[] {
       const v = f.value as unknown as Record<string, unknown>;
       const title = f.kind === "visit" ? factText(f) : f.kind === "imaging" ? [v.modality, v.region].filter(Boolean).join(" ") || factText(f) : factText(f);
       const text = f.kind === "visit" ? [str(v.department), str(v.reason)].filter(Boolean).join(", ") : f.kind === "imaging" ? String(v.finding_text ?? "") : "";
-      return { ...factLine(x, f), title_cs: title, text_cs: text, detail_cs: null } as TimelineEvent;
+      const report = f.date.sort ? null : reportDate(x, [f]);
+      return { ...factLine(x, f), title_cs: title, text_cs: text, detail_cs: null, ...(report ? { report_date: csDate(report), report_date_sort: report } : {}) } as TimelineEvent;
     });
 }
 

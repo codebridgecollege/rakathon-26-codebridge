@@ -512,13 +512,16 @@ partial brief from reading as complete:
 - `brief_unverified_withheld` lists the facts of its kinds that are not verified, findings first;
 - `brief_sentences_dropped` gives the count of dropped sentences and the facts they named.
 
-**Key findings are never left out silently** (`withKeyFindings`). After the model's sentences, the brief step adds a
-sentence for each of the newest imaging facts and the newest diagnoses with a disease status (all facts of the latest
-date of each) that no kept sentence states: the fact's own words with its date ("29.9.2026: MR mozek: další progrese
+**Key findings in the brief** (`withKeyFindings`). When the run has a brief, the brief step adds after the model's
+sentences one for each of the newest imaging facts and the newest diagnoses with a disease status (the facts of the
+latest date of each, a finding two reports restate counted once, unreadable or conflicting facts never, at most three)
+that no kept sentence states: the fact's own words with its date ("29.9.2026: MR mozek: další progrese
 …"), never reworded, pointing at that fact. Such a sentence carries `"key_finding": { "verify": … }`; `verify` is true
 when the fact is not verified and no doctor confirmed it, and the view then adds "(ověřit)". It exists because the
 model only sees verified facts: on synthetic patient S01 the MR that showed progression was marked for checking, and
-the brief ended with the chemotherapy cycles. The withheld alert still lists such a fact.
+the brief ended with the chemotherapy cycles. The withheld alert still lists such a fact. Each added sentence passes
+the backing check like the model's, or is not added. The mark is set when the brief is composed, so a confirmation
+withdrawn later shows at the next case merge.
 
 Each alert's subject names its set of facts, so a newly withheld finding is a new alert that no earlier
 acknowledgement covers. Without a brief (no model, no verified fact, or a refusal a retry cannot change, such as the

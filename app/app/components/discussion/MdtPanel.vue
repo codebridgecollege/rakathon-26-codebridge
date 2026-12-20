@@ -144,7 +144,7 @@ onBeforeUnmount(() => document.body.classList.remove("mdtp-docked"));
             <h3>{{ $t("mdt-panel-course") }}</h3>
             <ul v-if="course?.length" class="mdtp-list mdtp-events">
               <li v-for="e in course" :key="e.key" class="mdtp-row" :title="eventText(e)">
-                <span class="muted small" lang="cs">{{ e.date || (e.planned ? "" : $t("patient-tl-undated")) }}<template v-if="e.planned">{{ e.date ? $t("patient-tl-planned") : $t("mdt-panel-planned") }}</template></span>
+                <span class="muted small" lang="cs">{{ e.date || (e.report_date ? $t("patient-tl-undated-report", { date: e.report_date }) : e.planned ? "" : $t("patient-tl-undated")) }}<template v-if="e.planned">{{ e.date || e.report_date ? $t("patient-tl-planned") : $t("mdt-panel-planned") }}</template></span>
                 <span class="mdtp-two"><MdtSource :source="e.source" :text="abbreviateCs(eventText(e))" /></span>
                 <span><Marks :f="e.item" /></span>
               </li>
@@ -189,7 +189,7 @@ onBeforeUnmount(() => document.body.classList.remove("mdtp-docked"));
             <div class="mdtp-sub">{{ $t("mdt-panel-exams") }}</div>
             <ul v-if="panel.exams?.length" class="mdtp-list mdtp-events">
               <li v-for="e in panel.exams" :key="e.key">
-                <span class="muted small" lang="cs">{{ e.date || $t("patient-tl-undated") }}<template v-if="e.planned">{{ $t("patient-tl-planned") }}</template></span>
+                <span class="muted small" lang="cs">{{ e.date || (e.report_date ? $t("patient-tl-undated-report", { date: e.report_date }) : $t("patient-tl-undated")) }}<template v-if="e.planned">{{ $t("patient-tl-planned") }}</template></span>
                 <span><MdtSource :source="e.source" :text="eventText(e)" /> <Marks :f="e.item" /></span>
               </li>
             </ul>

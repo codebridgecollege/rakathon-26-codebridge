@@ -80,3 +80,6 @@ def test_spacing_alone_is_no_disagreement_but_a_changed_value_still_is():
     assert items("progrese na 24x 19 mm", "progrese na 24 x 19 mm") == []
     v = items("progrese na 24 x 19 mm", "progrese na 34 x 19 mm")
     assert [x["reason"] for x in v] == ["disagree"]
+    # A space between digits is part of the value: one reading may have split a number or lost a decimal comma.
+    assert [x["reason"] for x in items("ložisko 1 5 mm", "ložisko 15 mm")] == ["disagree"]
+    assert [x["reason"] for x in items("CEA 1 2,5 ug/l", "CEA 12,5 ug/l")] == ["disagree"]
