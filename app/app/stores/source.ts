@@ -23,28 +23,30 @@ export const useSourceStore = defineStore("source", () => {
   const pages = shallowReactive(new Map<string, PageReply>());
   const docs = shallowReactive(new Map<string, DocPages>());
 
-  async function fetchPage(file: string, n: number) {
-    const pg = await useApi().page(docIdOf(file), n);
-    pages.set(`${file}|${n}`, pg);
-    docs.set(file, { file, case_id: (pg.case_id as string) || null, pages: (pg.pages as DocPages["pages"]) || [] });
+  // Held by document ID: two uploads of one case may share a file name.
+  async function fetchPage(doc: string, n: number) {
+    const pg = await useApi().page(doc, n);
+    pages.set(`${doc}|${n}`, pg);
+    docs.set(doc, { file: pg.file as string, case_id: (pg.case_id as string) || null, pages: (pg.pages as DocPages["pages"]) || [] });
   }
 
-  const pageOf = (file: string, n: number) => pages.get(`${file}|${n}`) ?? null;
-  const docOf = (file: string) => docs.get(file) ?? null;
+  const pageOf = (doc: string, n: number) => pages.get(`${doc}|${n}`) ?? null;
+  const docOf = (doc: string) => docs.get(doc) ?? null;
 
   // Opens a reference: a reference without a file points into the open case. The cited page loads first; a cited page
   // the document does not have opens its first page.
   async function openSource(t: T, r: SourceRef, fallbackFile: string) {
     const ov = useOverlayStore();
-    const o: SourceOverlay = { kind: "source", cite: r, file: r.file || fallbackFile, page: Number(r.page) || 1, tab: usePatientViewStore().srcTab, zoom: "fit", redacted: false, loading: true };
+    const file = r.file || fallbackFile;
+    const o: SourceOverlay = { kind: "source", cite: r, file, doc: r.doc || docIdOf(file), page: Number(r.page) || 1, tab: usePatientViewStore().srcTab, zoom: "fit", redacted: false, loading: true };
     ov.open(o);
     try {
       try {
-        await fetchPage(o.file, o.page);
+        await fetchPage(o.doc, o.page);
       } catch (e) {
         if (!(e instanceof ApiError) || e.code !== "page_not_found" || o.page === 1) throw e;
         o.page = 1;
-        await fetchPage(o.file, 1);
+        await fetchPage(o.doc, 1);
       }
     } catch (e) {
       if (ov.isOpen(o)) ov.close();
@@ -54,7 +56,7 @@ export const useSourceStore = defineStore("source", () => {
     // A late reply for a viewer the doctor already closed is dropped.
     if (!ov.isOpen(o)) return;
     // A document without page images cannot be shown; say so instead of opening an empty viewer.
-    if (!docOf(o.file)?.pages.length) {
+    if (!docOf(o.doc)?.pages.length) {
       ov.close();
       toast(t("patient-src-unavailable"));
       return;
@@ -66,7 +68,7 @@ export const useSourceStore = defineStore("source", () => {
     const ov = useOverlayStore();
     ov.update(o, { loading: true });
     try {
-      await fetchPage(o.file, n);
+      await fetchPage(o.doc, n);
     } catch (e) {
       ov.update(o, { loading: false });
       toast(errorText(t, e));

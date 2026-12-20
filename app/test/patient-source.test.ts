@@ -72,6 +72,31 @@ async function openViewer(page: number | string = 4, quote: string | undefined =
 const btn = (w: Awaited<ReturnType<typeof openViewer>>["w"], text: string) => w.findAll("button").find((b) => b.text() === text)!;
 
 describe("source viewer", () => {
+  it("opens an uploaded document by its ID, not by its file name, and switches its pages by that ID", async () => {
+    // An upload is stored as "up-<uuid>" under the uploader's own file name, so the ID cannot be derived from the name.
+    const up = (n: number) => reply(n, { file: "zprava.docx", document_id: "up-1234", doc_title: "Ambulantní zpráva", image: `/api/documents/up-1234/pages/${n}/image`, of: 2, redacted: null, pages: PAGES.slice(0, 2) });
+    const s = setupPatient({ routes: { "/documents/up-1234/pages/1": up(1), "/documents/up-1234/pages/2": up(2) } });
+    let open!: () => Promise<void>;
+    const Host = defineComponent({
+      setup() {
+        const { $t } = useFluent();
+        const ov = useOverlayStore();
+        open = () => useSourceStore().openSource((id, a) => $t(id, a), { file: "zprava.docx", doc: "up-1234", page: 1 }, "10_pacient.pdf");
+        return () => (ov.current?.kind === "source" ? h(SourceViewer, { o: ov.current as SourceOverlay }) : null);
+      },
+    });
+    const w = mountInCase(Host, s);
+    const done = open();
+    await flushPromises();
+    await done;
+    await nextTick();
+    expect(w.get("header .muted.small").text()).toBe("zprava.docx · NO-010 · strana 1 z 2");
+    expect(w.get(".pgimg img").attributes("src")).toBe("/api/documents/up-1234/pages/1/image");
+    await btn(w, "s. 2").trigger("click");
+    await flushPromises();
+    expect(w.get(".pgimg img").attributes("src")).toBe("/api/documents/up-1234/pages/2/image");
+  });
+
   it("opens the cited page with its header, page of pages and the quote box", async () => {
     const { w } = await openViewer();
     const aside = w.get("aside.drawer.wide");

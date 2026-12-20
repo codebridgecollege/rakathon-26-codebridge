@@ -42,10 +42,10 @@ describe("case 10: the same view as before, from facts", () => {
     expect(tabsFor(sectionsOf(NEW))).toEqual(tabsFor(sectionsOf(OLD)));
   });
 
-  it("refs are the run's sources, each a file, page, verbatim quote and part", () => {
+  it("refs are the run's sources, each a file, document ID, page, verbatim quote and part", () => {
     const run = runOf("NO-010");
     expect(NEW.refs).toHaveLength(run.sources.length);
-    expect(NEW.refs[0]).toEqual({ file: "10_pacient.pdf", page: run.sources[0]!.type === "document" ? run.sources[0]!.page : 0, quote: (run.sources[0] as { quote: string }).quote, part: "10_pacient/p0" });
+    expect(NEW.refs[0]).toEqual({ file: "10_pacient.pdf", doc: "10_pacient", page: run.sources[0]!.type === "document" ? run.sources[0]!.page : 0, quote: (run.sources[0] as { quote: string }).quote, part: "10_pacient/p0" });
   });
 
   it("onco lines: today's 16 lines, same text, date, kind and order, each keyed by its line ID", () => {

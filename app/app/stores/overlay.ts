@@ -8,6 +8,8 @@ export type SourceOverlay = {
   kind: "source";
   cite: SourceRef;
   file: string;
+  // The stored document's ID, which the page requests name.
+  doc: string;
   page: number;
   tab: "image" | "text";
   zoom: "fit" | number;

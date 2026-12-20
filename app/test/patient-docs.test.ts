@@ -86,10 +86,10 @@ describe("Dokumenty", () => {
     const w = mountInCase(TabDocuments, s);
     await bodyRows(w)[2]!.trigger("click");
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0]![1]).toEqual({ file: "10_pacient.pdf", page: 4 });
+    expect(spy.mock.calls[0]![1]).toEqual({ file: "10_pacient.pdf", doc: "10_pacient", page: 4 });
     await bodyRows(w)[1]!.get("button").trigger("click");
     expect(spy).toHaveBeenCalledTimes(2);
-    expect(spy.mock.calls[1]![1]).toEqual({ file: "10_pacient.pdf", page: 3 });
+    expect(spy.mock.calls[1]![1]).toEqual({ file: "10_pacient.pdf", doc: "10_pacient", page: 3 });
   });
 
   it("narrows the list with a column filter, and Zrušit filtry clears filters and the search", async () => {
