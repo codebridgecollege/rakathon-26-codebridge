@@ -130,10 +130,17 @@ export function categoryOf(e: Item): EventCategory {
 
 // Events with a date first, in date order; undated ones last. The index i is the event's position in the case data,
 // so a filter never shifts which source an event opens.
+// Dated events in date order, then the undated ones: those of the newest report first (report_date, the report they
+// were written in), so an older report's plans never sit among the current ones; without a report date last.
 export function timelineSorted(events: TimelineEvent[]) {
   return events
     .map((c, i) => ({ ...c, i, category: categoryOf(c) }))
-    .sort((a, b) => (a.date_sort ? 0 : 1) - (b.date_sort ? 0 : 1) || String(a.date_sort || "").localeCompare(String(b.date_sort || "")));
+    .sort(
+      (a, b) =>
+        (a.date_sort ? 0 : 1) - (b.date_sort ? 0 : 1) ||
+        String(a.date_sort || "").localeCompare(String(b.date_sort || "")) ||
+        (a.date_sort ? 0 : (a.report_date_sort ? 0 : 1) - (b.report_date_sort ? 0 : 1) || String(b.report_date_sort || "").localeCompare(String(a.report_date_sort || ""))),
+    );
 }
 
 // The note icon of an event: its own note and, unless both OCR readings agree, its OCR note.

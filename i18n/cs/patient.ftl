@@ -230,6 +230,8 @@ patient-tl-status = Zobrazeno { $shown } z { $all ->
 } · { $cats } z { $total } kategorií
 patient-tl-region = Časová osa průběhu onemocnění
 patient-tl-undated = Bez data
+# An undated event (a plan states no date of its own) with the date of the report it was written in; never the event's date.
+patient-tl-undated-report = Bez data, ze zprávy { $date }
 patient-tl-planned = {" "}· plán
 patient-tl-all-hidden = Všechny kategorie jsou skryté. Zaškrtněte kategorii nebo Vše.
 patient-tl-none-in-selection = Ve vybraných kategoriích nejsou zaznamenané události.

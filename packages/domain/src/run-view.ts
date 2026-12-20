@@ -227,6 +227,8 @@ type Ctx = {
   sources: Map<string, Source>;
   srcIndex: Map<string, number>;
   refs: SourceRef[];
+  /** The date of each document part (the report's own date, as the stored document list gives it), by part ID. */
+  partDates: Map<string, string>;
 };
 
 const refsOf = (x: Ctx, fs: Fact[]): number[] => {
@@ -653,9 +655,33 @@ function documents(x: Ctx, docs: DocInfo[] | null): CaseData["documents"] {
   return { documents: list, pages, note };
 }
 
+// "2026-01-08" as "8.1.2026", "2026-01" as "1/2026": the report date as the documents write dates.
+const csDate = (iso: string) => {
+  const [y, m, d] = iso.split("-");
+  return d ? `${Number(d)}.${Number(m)}.${y}` : m ? `${Number(m)}/${y}` : y!;
+};
+
+/**
+ * The report an undated line was written in: the newest date of the document parts its facts are quoted from. A plan
+ * states no date of its own ("kontrola KO á 7 dní během RT"), so without it a plan of January's report sits among
+ * October's undated plans as if current (CLAUDE.md failure case: an outdated date). It is the report's date, never the
+ * event's: the view shows it as such and only orders undated lines by it.
+ */
+function reportDate(x: Ctx, fs: Fact[]): string | null {
+  const dates = fs.flatMap((f) => f.sources.map((s) => x.sources.get(s))).flatMap((s) => (s?.type === "document" && s.part ? [x.partDates.get(s.part)] : [])).filter((d): d is string => !!d);
+  return dates.length ? dates.sort().at(-1)! : null;
+}
+
 function timeline(x: Ctx): TimelineEvent[] {
   const composed = x.run.views?.timeline;
-  if (composed) return composed.filter((l) => allKnown(x, l.facts)).map((l) => line(x, "timeline", l) as TimelineEvent);
+  if (composed)
+    return composed
+      .filter((l) => allKnown(x, l.facts))
+      .map((l) => {
+        const e = line(x, "timeline", l) as TimelineEvent;
+        const report = l.date.sort ? null : reportDate(x, factsOf(x, l.facts));
+        return report ? { ...e, report_date: csDate(report), report_date_sort: report } : e;
+      });
   return x.run.facts
     .filter((f) => x.facts.has(f.id) && TIMELINE_KINDS.has(f.kind))
     .map((f) => {
@@ -785,7 +811,15 @@ export function fromRun(file: string, id: string, run: ExtractionRun, docs: DocI
     srcIndex.set(s.id, refs.length);
     refs.push(refOf(s, (id) => docs?.find((d) => d.id === id)?.file ?? undefined));
   }
-  const x: Ctx = { run, facts, sources, srcIndex, refs };
+  const partDates = new Map<string, string>();
+  for (const d of run.documents) {
+    const info = docs?.find((i) => i.id === d.document_id);
+    d.parts.forEach((partId, k) => {
+      const date = info?.parts?.[Number(/\/p(\d+)$/.exec(partId)?.[1] ?? k)]?.date;
+      if (date) partDates.set(partId, date);
+    });
+  }
+  const x: Ctx = { run, facts, sources, srcIndex, refs, partDates };
   const ran = run.checks.some((c) => !c.expected && RECORD_KINDS.has(c.looks_for) && c.result !== "not_run");
   const b = brief(x);
   const checks = run.checks.filter((c) => !c.expected || facts.has(c.expected.of_fact));

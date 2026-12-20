@@ -39,7 +39,8 @@ export type LabDraw = Item & { date: string; time?: string; source: SourceRef };
 export type LabPoint = Item & { date: string; time?: string; value: string | null; out_of_range?: "high" | "low" | null; source: SourceRef; certainty?: string };
 export type LabTest = Item & { code: string; name_cs: string; unit: string; reference_range: string; points?: LabPoint[] };
 export type LabSeries = Item & { draws: LabDraw[]; tests: LabTest[]; note_cs?: string; synthetic?: boolean };
-export type TimelineEvent = Item & { date?: string | null; date_sort?: string | null; kind?: string; category?: string; type?: string; status?: string; title_cs: string; text_cs: string; source?: SourceRef; note_cs?: string; ocr_note_cs?: string; negation_label?: boolean; fact_ids?: string[]; key?: string };
+// `report_date`: on an undated line, the date of the report it was written in (never the event's date).
+export type TimelineEvent = Item & { date?: string | null; date_sort?: string | null; report_date?: string | null; report_date_sort?: string | null; kind?: string; category?: string; type?: string; status?: string; title_cs: string; text_cs: string; source?: SourceRef; note_cs?: string; ocr_note_cs?: string; negation_label?: boolean; fact_ids?: string[]; key?: string };
 
 export type CaseData = {
   file: string;
