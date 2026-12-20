@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Reads hospital A's FNO demo patients through the real pipeline and AI, so what their PDFs say reaches the timeline, the
+"""Reads hospital A's demo patients through the real pipeline and AI, so what their PDFs say reaches the timeline, the
 anamnesis and the other tabs. The pipeline's case merge takes uploaded documents, so each original demo document gets a copy
-as an upload and the original row is withdrawn; its row and reason stay. Poláček and Křemínek keep their prepared data: the
-merge leaves a case with a prepared run alone, so they are not listed. FNO's patients are fictitious challenge data.
+as an upload and the original row is withdrawn; its row and reason stay. FNO's patients are fictitious challenge data; S01
+(Křemínek) is our own synthetic patient.
+
+The merge leaves a case alone while its current run is a prepared one (fixture). For S01, whose prepared run holds only
+its lab values (Juro, 2026-12-20: read it through the AI like the others), that run stops being current; it is kept, and
+the demo reset makes it current again together with the original document. Poláček (NO-010) keeps his prepared data: the
+guideline layer and the demo's MDT history rest on its facts.
 
     python scripts/read_fno_patients.py NO-020            # one patient
     python scripts/read_fno_patients.py NO-002 NO-009 ... # several
@@ -23,7 +28,9 @@ from add_lung_org import BUCKET, insert, lit  # noqa: E402
 ORG = "demo-a"
 BY = "d2p1"
 BY_NAME = "Svobodová"
-ALLOWED = {"NO-002", "NO-009", "NO-011", "NO-013", "NO-015", "NO-017", "NO-018", "NO-019", "NO-020"}
+ALLOWED = {"NO-002", "NO-009", "NO-011", "NO-013", "NO-015", "NO-017", "NO-018", "NO-019", "NO-020", "NO-S01"}
+# Cases whose prepared run stops being current so the merge takes their documents (see above).
+RETIRE_PREPARED = {"NO-S01"}
 API = ROOT / "api"
 
 
@@ -40,6 +47,9 @@ def main() -> None:
     rows = json.loads(wrangler("d1", "execute", "codebridge-mdt", "--remote", "--json", "--command",
                                f"SELECT id, case_id, file_name, original_r2_key FROM documents WHERE org_id = {lit(ORG)} AND origin = 'seed' AND lifecycle = 'current' AND case_id IN ({listed})").stdout)[0]["results"]
     sql, runs = [], []
+    # Only a prepared run stops being current, and only for the cases named above; it stays stored.
+    for c in sorted(set(cases) & RETIRE_PREPARED):
+        sql.append(f"UPDATE extraction_runs SET is_current = 0 WHERE org_id = {lit(ORG)} AND case_id = {lit(c)} AND is_current = 1 AND producer = 'fixture';")
     with tempfile.TemporaryDirectory() as tmp:
         for r in rows:
             local = Path(tmp) / f"{r['id']}.pdf"
