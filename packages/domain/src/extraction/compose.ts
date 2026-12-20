@@ -93,6 +93,9 @@ function ownWords(f: Fact): string {
       return f.value.text;
     case "stage":
       return f.value.tnm ?? f.value.tnm_as_written;
+    // "KPS 70 %", "ECOG 2": without it the brief got an empty line for each.
+    case "performance_status":
+      return joinNonEmpty(" ", f.value.scale, f.value.value_as_written);
     case "prognostic_score":
       return joinNonEmpty(" ", f.value.score, f.value.value_as_written, f.value.risk_group);
     default:

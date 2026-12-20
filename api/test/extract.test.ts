@@ -312,6 +312,63 @@ describe("checks found by review", () => {
   });
 });
 
+// The checks narrowed after synthetic patient S01 (2026-12-20): each kept its real catches, which the second half of
+// every test shows, and lost a false one that kept the progression out of the brief.
+describe("checks narrowed after S01", () => {
+  const MR = "MR mozku 4.12.2025: malé sytící se reziduum v zadním okraji resekční dutiny do 8 mm, bez nových ložisek";
+
+  it("does not take 'zadní' (posterior) for 'žádný', and still sees 'žádné' and 'bez'", async () => {
+    const r = await build(
+      [
+        fact({ kind: "imaging", status: "done", quote: "MR mozku 4.12.2025: malé sytící se reziduum v zadním okraji resekční dutiny do 8 mm", text: "Malé sytící se reziduum v zadním okraji resekční dutiny do 8 mm", modality: "MR" }),
+        fact({ kind: "imaging", status: "done", quote: "CT 3.2.2026: žádné nové ložisko jater", text: "nové ložisko jater", modality: "CT" }),
+        fact({ kind: "imaging", status: "done", quote: MR, text: "nová ložiska", modality: "MR" }),
+      ],
+      [page(1, `${P1}\n${MR}\nCT 3.2.2026: žádné nové ložisko jater`)],
+    );
+    expect(r.facts[0]).toMatchObject({ certainty: "clear" });
+    expect(r.facts[1]).toMatchObject({ certainty: "verify", certainty_reason: { code: "negation_unclear" } });
+    expect(r.facts[2]).toMatchObject({ certainty: "verify", certainty_reason: { code: "negation_unclear" } });
+  });
+
+  it("takes a marker result's 'negativní' as its measured value, and still marks a finding quoted next to a negation", async () => {
+    const Q = "Histologie 9.12.2025: adenokarcinom plic, PD-L1 TPS 60 %, ALK negativní, ROS1 negativní";
+    const r = await build(
+      [
+        fact({ kind: "histology", quote: Q, text: "ALK negativní" }),
+        // No word of four letters: found by its own text, so the neighbouring "ALK negativní" is not its own.
+        fact({ kind: "histology", quote: Q, text: "PD-L1 TPS 60 %" }),
+        fact({ kind: "histology", quote: "Histologie 9.12.2025: bez průkazu malignity", text: "adenokarcinom", tumour_type: "adenokarcinom" }),
+      ],
+      [page(1, `${P1}\n${Q}\nHistologie 9.12.2025: bez průkazu malignity`)],
+    );
+    expect(r.facts.map((f) => f.certainty)).toEqual(["clear", "clear", "verify"]);
+    expect(r.facts[2]!.certainty_reason?.code).toBe("negation_unclear");
+  });
+
+  it("finds a report's code on its other page, and still drops a code the report does not print", async () => {
+    const p1 = page(1, `${P1}\nDiagnózy: C71.1 Zhoubný novotvar čelního laloku`);
+    const p2 = page(2, "Zhodnocení: Progrese GBM dle RANO 9/2026 po ukončení adjuvantního temozolomidu.");
+    const kept = await build([fact({ part: 2, quote: "Progrese GBM dle RANO 9/2026", text: "Progrese glioblastomu dle RANO", code: "C71.1" })], [p1, p2]);
+    expect(kept.facts[0]).toMatchObject({ certainty: "clear", codes: [{ code: "C71.1", system: "mkn-10" }] });
+    const made = await build([fact({ part: 2, quote: "Progrese GBM dle RANO 9/2026", text: "Progrese glioblastomu dle RANO", code: "C71.9" })], [p1, p2]);
+    expect(made.facts[0]).toMatchObject({ certainty: "verify", codes: [], certainty_reason: { code: "code_not_in_text" } });
+  });
+
+  it("judges a done exam by its own clauses, not by a recommendation that follows it", async () => {
+    const Q = "MR mozku 14.7.2026: zvětšení sycení v okolí resekční dutiny, nárůst edému, doporučena kontrola MR za 8-10 týdnů";
+    const r = await build(
+      [
+        fact({ kind: "imaging", status: "done", quote: Q, text: "Zvětšení sycení v okolí resekční dutiny, nárůst edému", modality: "MR" }),
+        fact({ kind: "imaging", status: "done", quote: "Doporučeno MR mozku za 8-10 týdnů", text: "MR mozku", modality: "MR" }),
+      ],
+      [page(1, `${P1}\n${Q}\nDoporučeno MR mozku za 8-10 týdnů`)],
+    );
+    expect(r.facts[0]).toMatchObject({ certainty: "clear" });
+    expect(r.facts[1]).toMatchObject({ certainty: "verify", certainty_reason: { code: "status_unclear" } });
+  });
+});
+
 describe("cited reports", () => {
   it("keeps 'cited' for exam results only", async () => {
     const r = await build([

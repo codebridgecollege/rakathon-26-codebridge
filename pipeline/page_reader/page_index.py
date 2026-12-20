@@ -222,6 +222,10 @@ def classify(P: _Pair, vi, wj, final):
                     out.append(P.item(r, [], P.primary_only))
         elif op == "replace" and len(V) <= 4 and len(W) <= 4:
             vs, ts = " ".join(vtoks[i][0] for i in V), " ".join(P.stoks[j]["t"] for j in W)
+            # Only the spacing differs ("24 x 19 mm" read as "24x 19 mm"): the same characters, so no value or
+            # negation changed and nothing needs checking.
+            if "".join(norm(vtoks[i][0]) for i in V) == "".join(norm(P.stoks[j]["t"]) for j in W):
+                continue
             if P.risky(vs + " " + ts) and not same_unit(norm(vs), norm(ts)):
                 out.append(P.item(V, W, "disagree"))
             elif P.negations and negation_pair(vs, ts):

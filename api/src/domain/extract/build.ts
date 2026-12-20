@@ -68,9 +68,10 @@ const contains = (text: string, needle: string) => !!ws(needle) && new RegExp(pa
 const digitRuns = (s: string | null | undefined) => (s ?? "").match(/\d+/g) ?? [];
 
 // Negation words, on folded text (no diacritics, lower case). "neguje" is the doctor's recorded negative; "0/14" lymph
-// nodes is a count of none; "cM0" says no distant metastases.
+// nodes is a count of none; "cM0" says no distant metastases. "žádný" folds to "zadn-", as "zadní" (posterior) does:
+// every form of "zadní" goes on with "i", so "zadn" followed by "i" is not a negation ("žádní" is the one form lost).
 export const NEG =
-  /(?<![\p{L}])(bez|neg\.?|neguje|negovan\w*|negativ\w*|neprokaz\w*|nepotvrz\w*|nebyl\w*|nejsou|neni|zadn\w*|vyloucen\w*|nezjist\w*|nenalez\w*|nenachaz\w*|nezobraz\w*|nevid\w*|nema\w*|absenc\w*|nezvets\w*|chybi\w*|nezastizen\w*|nezachycen\w*|nepritomn\w*|ne)(?![\p{L}])|(?<!\d)0\s*\/\s*\d+|(?<![\p{L}\d])[cpy]{0,2}m0(?![\d])/u;
+  /(?<![\p{L}])(bez|neg\.?|neguje|negovan\w*|negativ\w*|neprokaz\w*|nepotvrz\w*|nebyl\w*|nejsou|neni|zadn(?!i)\p{L}*|vyloucen\w*|nezjist\w*|nenalez\w*|nenachaz\w*|nezobraz\w*|nevid\w*|nema\w*|absenc\w*|nezvets\w*|chybi\w*|nezastizen\w*|nezachycen\w*|nepritomn\w*|ne)(?![\p{L}])|(?<!\d)0\s*\/\s*\d+|(?<![\p{L}\d])[cpy]{0,2}m0(?![\d])/u;
 // Wording of a request or a plan, on folded text.
 const NOT_DONE = /(objedn|zadan|zadost|planovan|indikovan|doporuc|k vysetreni|odeslan|bude provedeno|naplanovan)/;
 // "Histol. 9.12.2025" is the usual abbreviation, so the stem is "histol".
@@ -301,17 +302,20 @@ export async function draftDocument(o: {
       if (f.kind === "systemic_therapy" && f.stop_as_written && f.date_as_written && ws(f.stop_as_written) === ws(f.date_as_written))
         doubt("start_equals_stop", "Začátek a konec léčby mají stejné datum; ověřte.");
 
-      // A code is kept only when the page prints it; when the page prints several, it must be in the quote, or the
-      // code of a neighbouring diagnosis (I10 next to C50.9) could attach to this one.
+      // A code is kept only when the report prints it: on the pages this call read, since a report's diagnoses
+      // (with codes) and its conclusion often sit on different pages. When the quote's page prints several codes,
+      // the code must be in the quote, or the code of a neighbouring diagnosis (I10 next to C50.9) could attach to
+      // this one.
       const codes: DraftFact["codes"] = [];
       if (f.code) {
         const code = f.code.trim();
         const flat = (s: string) => s.replace(/\s/g, "");
-        if (flat(page.text).includes(flat(code))) {
+        const read = call.pages.map((i) => doc.pages[i]?.text ?? "").join("\n");
+        if (flat(read).includes(flat(code))) {
           codes.push({ system: /^[A-Z]\d{2}(\.\d{1,2})?$/.test(code) ? "mkn-10" : "other", code, assigned_by: "source" });
           if (!flat(quote).includes(flat(code)) && new Set(page.text.match(MKN) ?? []).size > 1)
             doubt("code_outside_quote", `Kód ${code} není v citaci a strana uvádí více kódů; ověřte přiřazení.`);
-        } else doubt("code_not_in_text", `Kód ${code} v textu strany není; vynechán.`);
+        } else doubt("code_not_in_text", `Kód ${code} v textu zprávy není; vynechán.`);
       }
 
       // Numbers the fact states must be in its quote; a TNM only as written.
@@ -348,14 +352,22 @@ export async function draftDocument(o: {
       }
 
       // Negation, judged on the clauses of the quote that hold the fact's words ("CT: tumor 38 mm, bez zvětšených
-      // uzlin": the tumour clause has no negation), or on the whole quote when no clause does.
+      // uzlin": the tumour clause has no negation), or on the whole quote when no clause does. A short fact with no
+      // word of four letters ("PD-L1 TPS 60 %", "R0") is found by its whole text, so a neighbouring "ALK negativní"
+      // in the same quote is not taken for its own.
       const said = significant(f.text);
       const clauses = fq.split(/[,;:]|\.\s/).filter((c) => c.trim());
-      const own = clauses.filter((c) => said.some((w) => c.includes(w)));
-      const negWord = (own.length ? own : [fq]).some((c) => NEG.test(c));
+      const whole = fold(f.text).replace(/\s+/g, " ").trim();
+      const own = clauses.filter((c) => (said.length ? said.some((w) => c.includes(w)) : !!whole && c.replace(/\s+/g, " ").includes(whole)));
+      const ownText = own.length ? own : [fq];
+      const negWord = ownText.some((c) => NEG.test(c));
       const negated = f.negated || f.metastasis_status === "excluded";
       if (negated && !negWord) doubt("negation_unclear", "Fakt je zápor, ale citace zápor neobsahuje.");
-      if (!negated && negWord && ["metastasis", "imaging", "symptom", "diagnosis", "histology", "comorbidity", "exam_finding"].includes(f.kind))
+      // A marker result is a measured result with "negated": false (prompt rule 19: "ALK negativní"); its own text
+      // then says "negativní" itself, so nothing is hidden and the result needs no doubt. Any other negation in the
+      // quote that the fact's text does not carry still does.
+      const marker = f.kind === "histology" && NEG.test(fold(f.text));
+      if (!negated && negWord && !marker && ["metastasis", "imaging", "symptom", "diagnosis", "histology", "comorbidity", "exam_finding"].includes(f.kind))
         doubt("negation_unclear", "Citace obsahuje u tohoto nálezu zápor; ověřte.");
       if (f.negated && f.kind === "metastasis" && (f.metastasis_status === "confirmed" || f.metastasis_status === "suspected"))
         doubt("negation_unclear", "Metastáza je zároveň popřena a potvrzena; ověřte.");
@@ -365,7 +377,9 @@ export async function draftDocument(o: {
       if (negated && parts.length > 1 && parts.some((c) => NEG.test(c)) && parts.some((c) => !NEG.test(c)))
         doubt("mixed_negation", "Zápor platí jen pro část textu faktu; ověřte pozitivní nález.");
 
-      if (f.status === "done" && NOT_DONE.test(fq)) doubt("status_unclear", "Citace zní jako žádost nebo plán, ne jako provedené vyšetření.");
+      // On the fact's own clauses, as the negation: "MR 14.7.2026: … progrese, doporučena kontrola MR za 8-10 týdnů"
+      // is a done MR whose next clause recommends another.
+      if (f.status === "done" && ownText.some((c) => NOT_DONE.test(c))) doubt("status_unclear", "Citace zní jako žádost nebo plán, ne jako provedené vyšetření.");
       if (f.disease_status === "confirmed_histology" && !doc.pages.some((p) => HISTOLOGY.test(fold(p.text))))
         doubt("histology_not_in_document", "Potvrzení histologií dokument neuvádí.");
       if (said.length >= 2 && said.filter((w) => fq.includes(w)).length / said.length < 0.5)

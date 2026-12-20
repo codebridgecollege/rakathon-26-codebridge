@@ -67,3 +67,16 @@ def test_negation_misread_is_marked_in_layer_mode():
     long_t = "Na CT hrudníku a břicha jsou ložiska v játrech jednoznačně prokázána a uzliny jsou zvětšené"
     long_l = "Na CT hrudniku a bricha jsou loziska v jatrech jednoznacne neprokázána a uzliny jsou zvetsene"
     assert any(x["tess"] == "prokázána" and x["layer"] == "neprokázána" for x in items(long_t, long_l))
+
+
+def test_spacing_alone_is_no_disagreement_but_a_changed_value_still_is():
+    # S01 (2026-12-20): "24 x 19 mm" read as "24x 19 mm" marked the MR's quote for checking, which kept the
+    # progression out of the brief. The same characters with other spacing change no value.
+    def items(tess, layer):
+        words = [{"t": t, "c": 95, "b": [i * 10, 0, 8, 8]} for i, t in enumerate(tess.split())]
+        toks = pi.plain_tokens(tess)
+        return pi.disagreements(toks, [{"t": t} for t in layer.split()], tess, pi.LAYER, pi.attach_words(toks, words))
+    assert items("progrese na 24 x 19 mm, nové ložisko 11 mm", "progrese na 24x 19 mm, nové ložisko 11 mm") == []
+    assert items("progrese na 24x 19 mm", "progrese na 24 x 19 mm") == []
+    v = items("progrese na 24 x 19 mm", "progrese na 34 x 19 mm")
+    assert [x["reason"] for x in v] == ["disagree"]
