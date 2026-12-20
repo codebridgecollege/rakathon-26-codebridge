@@ -63,8 +63,11 @@ function datesIn(text: string): { dates: Ymd[]; rest: string } {
       return " ";
     });
   };
-  // ISO, as the fact dates' sort form gives it.
-  take(/(\d{4})-(\d{2})(?:-(\d{2}))?/g, (m) => ({ y: Number(m[1]), m: Number(m[2]), d: m[3] ? Number(m[3]) : null }));
+  // ISO, as the fact dates' sort form gives it. Bounded by non-digits and a real month, so a year range ("CHT
+  // 2003-2004") is two years, not 2003 month 20 with a stray "04".
+  take(/(?<!\d)(\d{4})-(\d{2})(?:-(\d{2}))?(?!\d)/g, (m) =>
+    Number(m[2]) >= 1 && Number(m[2]) <= 12 ? { y: Number(m[1]), m: Number(m[2]), d: m[3] ? Number(m[3]) : null } : null,
+  );
   // "14.9.2026", "14. 9. 2026", "22,5,2026" (as OCR gives it), "14.9.25".
   take(/(?<![\d.,])(\d{1,2})\s?[.,]\s?(\d{1,2})\s?[.,]\s?(\d{4}|\d{2})(?![\d])/g, (m) => ({ y: year(m[3]!), m: Number(m[2]), d: Number(m[1]) }));
   // "14.9." without a year.

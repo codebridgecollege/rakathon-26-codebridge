@@ -341,6 +341,36 @@
       ],
       "negated": false,
       "want": []
+    },
+    {
+      "name": "a year range is two years, not an ISO month",
+      "text": "Chemoterapie, od 2003-2004, do 2004",
+      "texts": [
+        "CHT 2003-2004",
+        "Chemoterapie 2003-2004 2004"
+      ],
+      "negated": false,
+      "want": []
+    },
+    {
+      "name": "a year range needs both years",
+      "text": "Chemoterapie 2003-2004",
+      "texts": [
+        "CHT 2003"
+      ],
+      "negated": false,
+      "want": [
+        "date"
+      ]
+    },
+    {
+      "name": "an ISO month is still a date",
+      "text": "MR 2026-09",
+      "texts": [
+        "MR 9/2026"
+      ],
+      "negated": false,
+      "want": []
     }
   ]
 }

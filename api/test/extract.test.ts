@@ -346,6 +346,21 @@ describe("checks narrowed after S01", () => {
     expect(r.facts[2]!.certainty_reason?.code).toBe("negation_unclear");
   });
 
+  it("takes no 'bez patologie' for a histology report, and still takes the pathology department's report", async () => {
+    const said = fact({ kind: "diagnosis", quote: "CAVE pac. s CA prostaty v anamnéze", text: "CA prostaty v anamnéze", disease_status: "confirmed_histology" });
+    const normal = await build([said], [page(1, `${P1}\nCAVE pac. s CA prostaty v anamnéze. V kontrolní laboratoři bez hrubé patologie.`)]);
+    expect(normal.facts[0]).toMatchObject({ certainty: "verify", certainty_reason: { code: "histology_not_in_document" } });
+    for (const cue of ["Ústav patologie, MUDr. Kalina", "Histopatologické vyšetření: acinární adenokarcinom", "Dle patologa Gleason 7", "Histol. 9.12.2025: adenokarcinom, okraje bez nádoru"]) {
+      const r = await build([said], [page(1, `${P1}\nCAVE pac. s CA prostaty v anamnéze.`), page(2, cue)]);
+      expect(r.facts[0]!.certainty, cue).toBe("clear");
+    }
+    // Named, but negated or only asked for: no histology report.
+    for (const cue of ["Ca prostaty histologicky neověřen", "bez histologické verifikace", "histologie nebyla provedena", "doporučena biopsie prostaty", "resekát zaslán k histologickému vyšetření"]) {
+      const r = await build([said], [page(1, `${P1}\nCAVE pac. s CA prostaty v anamnéze. ${cue}.`)]);
+      expect(r.facts[0]!.certainty_reason?.code, cue).toBe("histology_not_in_document");
+    }
+  });
+
   it("does not doubt a fact for a code printed on the report's other page, and still marks a code no page prints", async () => {
     const p1 = page(1, `${P1}\nDiagnózy: C71.1 Zhoubný novotvar čelního laloku`);
     const p2 = page(2, "Zhodnocení: Progrese GBM dle RANO 9/2026 po ukončení adjuvantního temozolomidu.");
