@@ -4,7 +4,7 @@ import { Discussion } from "../discussion";
 // Concurrent edits: two people editing the same draft are told, and choose whose text stays (autosave conflict bar).
 
 test("two people editing the same draft: the later one is told and chooses whose text stays", async ({ app, page, browser, baseURL }) => {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   const mine = new Discussion(app);
   await mine.expand();
 
@@ -15,7 +15,7 @@ test("two people editing the same draft: the later one is told and chooses whose
     const other = new App(otherPage, baseURL!);
     await other.open();
     await other.loginAs("MUDr. Malá");
-    await other.open("patient/10/overview");
+    await other.open("patient/NO-010/overview");
     const theirs = new Discussion(other);
     await theirs.expand();
     await theirs.typeAndSave(theirs.notes, "Poznámka kolegyně.");

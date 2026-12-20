@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docTitle, fromExtraction, nrOf, sectionsOf, tabHasData, tabsFor, TABS, unprocessedCase } from "../src/case-data";
+import { docTitle, fromExtraction, sectionsOf, tabHasData, tabsFor, TABS, unprocessedCase } from "../src/case-data";
 import type { ExtractionRun } from "../src/extraction/types";
 import run10 from "../../../fixtures/data/runs/NO-010.json";
 import runS01 from "../../../fixtures/data/runs/NO-S01.json";
@@ -46,11 +46,6 @@ describe("case data", () => {
     expect(docTitle({ file: "10_pacient.pdf", page: 5 }, docs, "10_pacient.pdf")).toBe("10_pacient.pdf");
     // A reference without a file points into the open case.
     expect(docTitle({ page: 1 }, docs, "10_pacient.pdf")).toBe("Zpráva");
-  });
-
-  it("derives the link number of a case", () => {
-    expect(nrOf("10_pacient.pdf")).toBe("10");
-    expect(nrOf("S01_pacient.pdf")).toBe("S01");
   });
 });
 

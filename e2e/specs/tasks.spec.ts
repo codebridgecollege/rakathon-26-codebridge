@@ -5,7 +5,7 @@ import { Discussion, CONCLUSION } from "../discussion";
 // the coordinator's "Úlohy po MDT" view with the digest e-mail, and the done toggle on "Moje úlohy".
 
 async function approveCase10(app: import("../fixtures").App): Promise<Discussion> {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   const d = new Discussion(app);
   await d.approve(CONCLUSION);
   await d.expand();

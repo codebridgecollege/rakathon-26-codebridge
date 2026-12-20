@@ -4,6 +4,8 @@ import type { SourceRef } from "@codebridge/domain/case-data";
 
 export type CaseJoinRow = {
   id: string;
+  // The number people see, counted per org ('NO-010'); the patient view's address uses it.
+  case_no: string;
   source_file: string;
   status: string;
   processing_level: "full" | "partial" | "none";
@@ -65,6 +67,7 @@ export function patientRow(r: CaseJoinRow, statusHist: StatusHistItem[] = [], re
   const row = {
     file: r.source_file,
     id: r.id,
+    caseNo: r.case_no,
     name: r.full_name,
     nameAsWritten: r.name_as_written,
     rc: r.birth_number,

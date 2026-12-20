@@ -51,7 +51,7 @@ export class App {
     readonly baseURL: string,
   ) {}
 
-  // The address of a route relative to the base URL ("./patient/10/labs").
+  // The address of a route relative to the base URL ("./patient/NO-010/labs").
   url(route = ""): string {
     return "./" + route;
   }
@@ -68,7 +68,7 @@ export class App {
     return this.page.getByRole("navigation", { name: "Hlavní oblasti" }).getByRole("button", { name });
   }
 
-  // Opens a route ("patient/10/labs", "calendar/2026-10-22") and waits until the patient list or the route's screen
+  // Opens a route ("patient/NO-010/labs", "calendar/2026-10-22") and waits until the patient list or the route's screen
   // has data. The first call loads the page. Later calls change the address without a page load, because the demo
   // user picked in the header lives in the page and a load starts again as the default user. That is the browser's
   // own history API (pushState and the popstate the router listens to), not app state; a spec that needs a real load

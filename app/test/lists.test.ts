@@ -138,7 +138,20 @@ describe("calendar card data", () => {
     const cases = { "NO-002": { case_id: "NO-002", file: booked.file, decisions: [{ slot: { day: "2026-10-22", time: "14:00" } }] } } as unknown as Record<string, Partial<CaseState>>;
     expect(isSlotLocked(cases, booked)).toBe(true);
     expect(isSlotLocked(cases, { ...booked, slot: { day: "2026-10-22", time: "14:10" } })).toBe(false);
+  });
+
+  it("links the case view by the case number, and resolves old addresses to their case", () => {
+    // A case not in the list yet (an intake that just ended) gets its file's old address, which the page still resolves.
     expect(caseRoute("10_pacient.pdf")).toBe("/patient/10/overview");
+    const patients = usePatientsStore();
+    patients.replace([row(10), row(112, { file: "112_novy.pdf" })], 2);
+    expect(caseRoute("10_pacient.pdf")).toBe("/patient/NO-010/overview");
+    expect(caseRoute("112_novy.pdf")).toBe("/patient/NO-112/overview");
+    expect(patients.byRoute("NO-112")?.file).toBe("112_novy.pdf");
+    // Addresses from before the case number: the file without "_pacient.pdf", or a whole intake file name.
+    expect(patients.byRoute("10")?.caseNo).toBe("NO-010");
+    expect(patients.byRoute("112_novy.pdf")?.caseNo).toBe("NO-112");
+    expect(patients.byRoute("NO-999")).toBeUndefined();
   });
 });
 

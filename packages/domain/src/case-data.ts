@@ -165,5 +165,3 @@ export function docTitle(r: SourceRef, docsOf: (file: string) => CaseData["docum
 // The document id of a seeded source file (the seed names documents by file without ".pdf"). Uploads have their own
 // IDs, so a reference to one carries `doc` instead.
 export const docIdOf = (file: string) => String(file).replace(/\.pdf$/i, "");
-// The case number in links: "10" for 10_pacient.pdf, "S01" for S01_pacient.pdf.
-export const nrOf = (file: string) => String(file).replace("_pacient.pdf", "");

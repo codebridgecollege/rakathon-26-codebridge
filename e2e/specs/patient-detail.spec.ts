@@ -19,7 +19,7 @@ function alertEntry(scope: Locator, text: string | RegExp, button = "Vyřešeno"
 }
 
 async function openCase(app: App, tab = "overview"): Promise<void> {
-  await app.open(`patient/10/${tab}`);
+  await app.open(`patient/NO-010/${tab}`);
   await expect(app.main.getByRole("heading", { level: 1, name: new RegExp(PATIENT) })).toBeVisible();
 }
 

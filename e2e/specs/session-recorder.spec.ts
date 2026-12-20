@@ -11,7 +11,7 @@ test.use({
 });
 
 async function startSession(app: App): Promise<void> {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   await app.main.getByRole("button", { name: "Zahájit MDT", exact: true }).click();
   const dlg = app.dialog("Zahájit MDT");
   await expect(dlg.getByRole("heading", { level: 2, name: "Zahájit MDT · Čt 22. 10." })).toBeVisible();
@@ -46,7 +46,7 @@ test("starting the MDT shows the session bar; the arrows and pills move between 
 });
 
 test("without a speech service the recorder is visibly unavailable and the conclusion can be typed", async ({ app }) => {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   const d = new Discussion(app);
   await d.expand();
   await d.card.getByRole("button", { name: "AI záznam", exact: true }).click();
@@ -89,7 +89,7 @@ test("with a (stubbed) speech service the recorder starts, shows live words in t
     });
   });
 
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   const d = new Discussion(app);
   await d.expand();
   await d.card.getByRole("button", { name: "AI záznam", exact: true }).click();

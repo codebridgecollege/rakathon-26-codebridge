@@ -139,7 +139,7 @@ the marketing site (glidemdt.com) is separate.
 - **Serving: the same Worker as today.** It serves the Nuxt output instead of `v3.html`, keeps the Hono API under `/api` (`run_worker_first`), and its staging script keeps:
   - `/u` (the phone page), `pages/` and `ukazka/`;
   - the custom 404 page, which must not be overwritten by Nuxt's own `404.html` or `200.html`.
-- **Routes.** Vue Router uses path routes (history mode: `/patient/10/labs`). The Worker serves the app's page only for the app's route prefixes, so every other path keeps its real 404 ("As implemented (paths)" below).
+- **Routes.** Vue Router uses path routes (history mode: `/patient/NO-010/labs`). The Worker serves the app's page only for the app's route prefixes, so every other path keeps its real 404 ("As implemented (paths)" below).
 - **State:**
   - Pinia stores for the session, staff and the case cache;
   - the recorder as a store plus a composable, since it must survive route changes;
@@ -389,8 +389,11 @@ in `i18n/cs/patient.ftl` (IDs start with `patient-`). The e2e specs `patient-det
 `source-viewer`, the FHIR export of `report-export` and `phone-width` pass against the new app and stayed green on
 the old page. Where it differs from the old page or the plan:
 
-- **Routes.** `/patient/10/labs` and `/patient/10` both reach the screen; a missing or unavailable tab is replaced by
-  the first one the case shows.
+- **Routes.** A case's address is its case number, the one people see and unique within the org:
+  `/patient/NO-010/labs` and `/patient/NO-010` both reach the screen; a missing or unavailable tab is replaced by
+  the first one the case shows. An address from before the case number named the source file without
+  `_pacient.pdf` (`/patient/10/labs`, or `/patient/112_novy.pdf` for an intake case); it still opens its case, and
+  the page replaces the address with the case number (`stores/patients.ts` `byRoute`).
 - **Case data in the view's shape** comes from `fromExtraction()` in `packages/domain/src/case-data.ts`, computed
   from the cases store's raw reply; the guideline layer lives in the store's case entry, as in the template.
 - **Saved prognosis from the API.** The old page embedded the saved study search; the app reads
@@ -526,7 +529,7 @@ to it:
 Branch `port-paths` (issue #13): path routes instead of hash routes, and the draft label on the MDT question.
 
 - **History mode.** The app's addresses are paths: `/patients`, `/calendar/<Monday>`, `/tasks`, `/staff`, `/admin`,
-  `/patient/<nr>/<tab>`; `/` opens the patient list. The old hash links (`#patient/10/labs`, `#/...`,
+  `/patient/<case number>/<tab>`; `/` opens the patient list. The old hash links (`#patient/10/labs`, `#/...`,
   `#present/<nr>`, `#protocol/<nr>`) and the `/app/...` redirect are gone: `/#patient/10/labs` opens the patient list,
   `/app/` is a 404.
 - **Serving the route paths, not a fallback.** `api/scripts/app-routes.mjs` lists the route paths (`/patients`,

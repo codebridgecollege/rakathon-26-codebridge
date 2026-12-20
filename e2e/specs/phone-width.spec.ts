@@ -24,7 +24,7 @@ test("patients list, calendar and tasks fit the phone width", async ({ app }) =>
 });
 
 test("the patient view and its tabs fit the phone width", async ({ app }) => {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   await expect(app.main.getByRole("heading", { level: 2, name: /^Onkologický souhrn/ })).toBeVisible();
   await expectNoSidewaysScroll(app);
   for (const tab of ["Dokumenty", "Laboratoř", "Upozornění", "Retrospektivní odchylky"]) {

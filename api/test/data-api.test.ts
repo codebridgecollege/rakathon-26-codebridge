@@ -89,7 +89,7 @@ describe("/api/patients", () => {
     const body = await (await call("/api/patients")).json<{ patients: Record<string, unknown>[]; total: number }>();
     expect(body.total).toBe(2);
     expect(Object.keys(body.patients[0]!).sort()).toEqual(
-      ["age", "basis", "birth", "dept", "deptExample", "diagnosis", "diagnosisNote", "draft", "explicit", "file", "full", "id", "mkn10",
+      ["age", "basis", "birth", "caseNo", "dept", "deptExample", "diagnosis", "diagnosisNote", "draft", "explicit", "file", "full", "id", "mkn10",
         "name", "nameAsWritten", "nameNote", "owner", "ownerExample", "pages", "processing", "purpose", "qkind", "question", "rc",
         "referrer", "slot", "status", "statusHist", "submitted", "submittedExample", "summary", "synthetic", "teamId", "updated", "warn"].sort(),
     );

@@ -36,7 +36,7 @@ test("an org B doctor sees an empty patient list, and an org A case link leads b
   await expect(app.main.getByRole("button", { name: "+ Nový pacient" })).toBeVisible();
 
   // Org A's case 10 by its address: not there for org B, so the page goes back to the list.
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   await expect(app.main.getByText("Zatím žádný pacient.", { exact: true })).toBeVisible();
   await expect(app.main.getByRole("heading", { level: 1, name: /Poláček/ })).toHaveCount(0);
 });

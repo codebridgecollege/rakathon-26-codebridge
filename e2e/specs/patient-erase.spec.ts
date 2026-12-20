@@ -30,7 +30,7 @@ test("a patient is erased only after typing the word, and leaves the list", asyn
 });
 
 test("a seeded demo patient cannot be erased", async ({ app, page }) => {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   page.once("dialog", (d) => void d.accept("SMAZAT"));
   await app.main.getByRole("button", { name: "Smazat pacienta", exact: true }).click();
   await expect(page.getByText("Ukázkového pacienta nelze smazat", { exact: false })).toBeVisible();

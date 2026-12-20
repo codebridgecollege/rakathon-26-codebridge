@@ -5,10 +5,10 @@ import { test, expect } from "../fixtures";
 // the real 404 for every other path, and a deep link that survives a reload.
 
 // One address per route prefix the Worker serves the app's page for (APP_ROUTES in api/scripts/app-routes.mjs).
-const APP_PATHS = ["/patients", "/calendar", "/calendar/2026-10-22", "/tasks", "/staff", "/admin", "/patient/10", "/patient/10/labs"];
+const APP_PATHS = ["/patients", "/calendar", "/calendar/2026-10-22", "/tasks", "/staff", "/admin", "/patient/10", "/patient/NO-010/labs"];
 // Paths that are no app route and must stay a real 404, never the app shell: near misses of the routes, and retired
 // addresses (/app/, and /legacy/ with its redirects to the ZIP and the page images) so an old link never looks alive.
-const NOT_APP = ["/neexistuje", "/patient", "/patient/", "/patients/", "/tasks/", "/admin/", "/patients/10", "/tasks/x", "/patient/10/labs/x", "/calendar/a/b", "/app", "/app/", "/app/patients", "/legacy/", "/legacy/ukazka/S02-dokumenty.zip", "/legacy/pages/10_pacient/p1.png", "/v3.html"];
+const NOT_APP = ["/neexistuje", "/patient", "/patient/", "/patients/", "/tasks/", "/admin/", "/patients/10", "/tasks/x", "/patient/NO-010/labs/x", "/calendar/a/b", "/app", "/app/", "/app/patients", "/legacy/", "/legacy/ukazka/S02-dokumenty.zip", "/legacy/pages/10_pacient/p1.png", "/v3.html"];
 
 test("the page carries the security headers; the app's policy allows no inline or eval script", async ({ request, baseURL }) => {
   const res = await request.get(baseURL!);
@@ -78,7 +78,7 @@ test("the app's route paths serve its page with the same policy; other paths sta
 });
 
 test("a link to a case's tab opens it, also after a reload", async ({ app, page }) => {
-  await app.open("patient/10/labs");
+  await app.open("patient/NO-010/labs");
   await expect(app.tab("Laboratoř")).toHaveAttribute("aria-selected", "true");
   await expect(app.main.getByRole("heading", { level: 1, name: /Poláček Daniel/ })).toBeVisible();
   await page.reload();

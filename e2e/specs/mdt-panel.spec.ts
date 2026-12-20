@@ -4,7 +4,7 @@ import { test, expect } from "../fixtures";
 // window, shows the patient at a glance with the PACS stub saying it is one, and a computer can choose the whole window.
 
 test("a running MDT opens the side panel, and the whole window can be chosen instead", async ({ app, page }) => {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   await expect(page.getByRole("complementary", { name: "Přehled pacienta pro MDT" })).toHaveCount(0);
   await app.main.getByRole("button", { name: "Zahájit MDT", exact: true }).click();
   await app.dialog("Zahájit MDT").getByRole("button", { name: "Zahájit MDT ▸" }).click();

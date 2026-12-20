@@ -6,7 +6,7 @@ import { watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from "vue-router";
 
 export type TabAddress = {
-  // The case's number in the route (nrOf(file)).
+  // The case number in the route (lib/lists.ts caseNumber).
   nr: string;
   // Whether the case's data is there, so the shown tab is final.
   ready: boolean;

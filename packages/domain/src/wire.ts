@@ -95,6 +95,8 @@ export type StatusHistItem = { from: string; to: string; by: string; when: strin
 // may hold names, so nothing here is ever logged.
 export type PatientRow = {
   file: string;
+  // The case number people see, unique within the org ('NO-112'): the patient view's address (/patient/NO-112).
+  caseNo: string;
   // The MDT team the case belongs to; null for a case without one.
   teamId: string | null;
   id: string;
