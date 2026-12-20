@@ -10,8 +10,8 @@ import { docsOf, runOf } from "./helpers";
 // The passage a fact's first source quotes, as the source viewer receives it.
 function sourceOf(run: ExtractionRun, factId: string, file: string) {
   const f = run.facts.find((x) => x.id === factId)!;
-  const s = run.sources.find((x) => x.id === f.sources[0]) as { page: number; quote: string; part: string | null };
-  return { file, page: s.page, quote: s.quote, part: s.part };
+  const s = run.sources.find((x) => x.id === f.sources[0]) as { document_id: string; page: number; quote: string; part: string | null };
+  return { file, doc: s.document_id, page: s.page, quote: s.quote, part: s.part };
 }
 const dropFacts = (run: ExtractionRun, keep: (f: ExtractionRun["facts"][number]) => boolean) => {
   run.facts = run.facts.filter(keep);

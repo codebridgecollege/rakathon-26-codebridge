@@ -10,7 +10,9 @@ import { fromRun, type DocInfo, type RunView } from "./run-view";
 // `part` names the logical document inside the file ("10_pacient/p1"), when the run gives it.
 // `nis` instead of a page: the fact rests on a record in the NIS (the "záznam z NIS" panel shows it).
 export type NisRef = { system: string; resource: string; version: string | null; last_updated: string | null };
-export type SourceRef = { file?: string; page: number | string; quote?: string; part?: string | null; nis?: NisRef };
+// `doc` is the stored document's ID: an upload is named by its ID ("up-..."), not by its file name, so the viewer opens
+// it by `doc`. A reference without `doc` (a seeded PDF, an older run) is opened by its file name.
+export type SourceRef = { file?: string; doc?: string; page: number | string; quote?: string; part?: string | null; nis?: NisRef };
 
 // The extraction's items carry many optional fields; the views read them by name. Typed loosely on purpose: the
 // extraction schema is produced by the pipeline and the views must tolerate fields that are absent.
@@ -160,7 +162,8 @@ export function docTitle(r: SourceRef, docsOf: (file: string) => CaseData["docum
   return d ? d.title_cs : (r.file ?? f);
 }
 
-// The document id of a source file (the server names documents by file without ".pdf").
+// The document id of a seeded source file (the seed names documents by file without ".pdf"). Uploads have their own
+// IDs, so a reference to one carries `doc` instead.
 export const docIdOf = (file: string) => String(file).replace(/\.pdf$/i, "");
 // The case number in links: "10" for 10_pacient.pdf, "S01" for S01_pacient.pdf.
 export const nrOf = (file: string) => String(file).replace("_pacient.pdf", "");

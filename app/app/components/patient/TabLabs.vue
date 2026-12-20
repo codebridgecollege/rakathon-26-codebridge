@@ -42,7 +42,7 @@ const oneDate = computed(() => same((l) => l.date || ""));
 const oneSrc = computed(() => same((l) => (l.source.nis ? `nis|${l.source.nis.resource}` : `${l.source.file}|${l.source.page}`)));
 const valueStyle = (l: LabValue) => (l.out_of_range ? `color:var(--${l.out_of_range === "high" ? "conflict" : "change"});font-weight:700` : "");
 const first = computed(() => labs.value[0]);
-const firstPage = computed<SourceRef | null>(() => (first.value ? (first.value.source.nis ? first.value.source : { file: first.value.source.file, page: first.value.source.page }) : null));
+const firstPage = computed<SourceRef | null>(() => (first.value ? (first.value.source.nis ? first.value.source : { file: first.value.source.file, doc: first.value.source.doc, page: first.value.source.page }) : null));
 </script>
 
 <template>

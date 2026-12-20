@@ -92,7 +92,7 @@ patient-src-link-label = Otvoriť zdroj, strana { $page }: { $quote }
 patient-src-list = { $label } ({ $n })
 patient-src-list-label = Zdroje
 patient-src-list-page = , s. { $page }:{" "}
-patient-src-unavailable = Pôvodný dokument nie je v ukážke k dispozícii.
+patient-src-unavailable = Stránky tohto dokumentu nie sú uložené, pôvodný dokument preto nemožno zobraziť.
 
 ## Page frame and tabs
 

@@ -108,7 +108,7 @@ const pipelineOn = computed(() => !!session.me?.features?.pipeline);
 // A case made by intake holds one stored file per document; a seeded case one PDF with all its parts.
 const ownFile = (d: DocumentInfo) => !!d.file && d.file !== dd.value.file;
 const uploaded = computed(() => all.value.some(ownFile));
-const firstPage = (d: DocumentInfo) => ({ file: d.file || dd.value.file, page: (d.pages || [1])[0]! });
+const firstPage = (d: DocumentInfo) => ({ file: d.file || dd.value.file, doc: d.document_id, page: (d.pages || [1])[0]! });
 const openDoc = (d: DocumentInfo) => c.openSource(firstPage(d));
 // The "+ Nahrát dokument" dialog (UploadDialog.vue), drawn by the patient screen's overlay host.
 const openUpload = () => overlay.open({ kind: "upload", file: c.p.value.file });

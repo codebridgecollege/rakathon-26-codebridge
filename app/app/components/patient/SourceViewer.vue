@@ -30,8 +30,8 @@ const o = computed<SourceOverlay>(() => {
   void ov.current;
   return { ...props.o };
 });
-const d = computed(() => source.pageOf(o.value.file, o.value.page));
-const doc = computed(() => source.docOf(o.value.file));
+const d = computed(() => source.pageOf(o.value.doc, o.value.page));
+const doc = computed(() => source.docOf(o.value.doc));
 
 // The loading drawer shows only until this viewer has shown a page; switching pages keeps the current page on screen
 // until the next one arrives.

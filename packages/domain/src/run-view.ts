@@ -249,7 +249,7 @@ const byDate = (a: Fact, b: Fact) => (a.date.sort ? 0 : 1) - (b.date.sort ? 0 : 
  * by the document ID), the page, the quote and the part, or a NIS record (no page).
  */
 function refOf(s: Source, fileOf: (documentId: string) => string): SourceRef {
-  if (s.type === "document") return { file: fileOf(s.document_id), page: s.page, quote: s.quote, part: s.part };
+  if (s.type === "document") return { file: fileOf(s.document_id), doc: s.document_id, page: s.page, quote: s.quote, part: s.part };
   return { page: "NIS", quote: s.resource, nis: { system: s.system, resource: s.resource, version: s.version, last_updated: s.last_updated } };
 }
 

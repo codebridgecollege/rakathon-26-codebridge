@@ -90,7 +90,7 @@ patient-src-link-label = Open source, page { $page }: { $quote }
 patient-src-list = { $label } ({ $n })
 patient-src-list-label = Sources
 patient-src-list-page = , p. { $page }:{" "}
-patient-src-unavailable = The original document is not available in the demo.
+patient-src-unavailable = This document's pages are not stored, so the original cannot be shown.
 
 ## Page frame and tabs
 
