@@ -24,7 +24,7 @@ function gate() {
 const approvedLine = /Platný závěr č\. 1 · schválil\(a\) MUDr\. Svobodová/;
 
 test("approve right after typing waits for the autosave the click started, then approves", async ({ app, page }) => {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   await expect(app.main.getByRole("heading", { level: 1, name: /Poláček Daniel/ })).toBeVisible();
   const d = new Discussion(app);
   await d.expand();
@@ -53,7 +53,7 @@ test("approve right after typing waits for the autosave the click started, then 
 test("approve while the guideline layer is still loading waits for it, then approves", async ({ app, page }) => {
   const guide = gate();
   await page.route(/\/api\/cases\/[^/]+\/guidance$/, guide.handler);
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   await expect(app.main.getByRole("heading", { level: 1, name: /Poláček Daniel/ })).toBeVisible();
   const d = new Discussion(app);
   await d.expand();

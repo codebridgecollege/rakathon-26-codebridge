@@ -6,7 +6,7 @@ import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { useFluent } from "fluent-vue";
 import { topAlerts } from "@codebridge/domain/case-view";
-import { nrOf } from "@codebridge/domain/case-data";
+import { caseNumber } from "../../lib/lists";
 import { usePatient } from "../../composables/usePatient";
 import AlertRow from "./AlertRow.vue";
 import AlertArchive from "./AlertArchive.vue";
@@ -20,7 +20,7 @@ const t = computed(() => topAlerts(c.cd.value?.alerts ?? null, c.alertHist.value
 const gaps = computed(() => t.value.open.filter((f) => !f.relevant && (f.kind === "missing" || f.kind === "identity")));
 
 function allAlerts() {
-  void router.push({ name: "patient", params: { nr: nrOf(c.p.value.file), tab: "alerts" } });
+  void router.push({ name: "patient", params: { nr: caseNumber(c.p.value.file), tab: "alerts" } });
 }
 </script>
 

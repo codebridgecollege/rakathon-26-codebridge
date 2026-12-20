@@ -23,7 +23,7 @@ const patients = usePatientsStore();
 const workflow = useWorkflowStore();
 const listView = useListViewStore();
 
-// The area is the first part of the path (/patients, /calendar/2026-10-19, /patient/10/labs).
+// The area is the first part of the path (/patients, /calendar/2026-10-19, /patient/NO-010/labs).
 const view = computed(() => route.path.split("/")[1] || "patients");
 const userName = computed(() => session.me?.user.name ?? "");
 // The picker value is the membership id (AUTH.md); the person's id equals it only in demo org A.

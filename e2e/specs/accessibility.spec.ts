@@ -43,8 +43,8 @@ test("list screens: patients, calendar, tasks, staff, administration", async ({ 
 
 // Every tab the case shows, for a processed case (NO-010) and the case with lab trends (NO-S01).
 for (const [nr, name] of [
-  ["10", /Poláček Daniel/],
-  ["S01", /Křemínek Radovan/],
+  ["NO-010", /Poláček Daniel/],
+  ["NO-S01", /Křemínek Radovan/],
 ] as const) {
   test(`patient ${nr}: every tab, and the discussion card open`, async ({ app, page }) => {
     await app.open(`patient/${nr}/overview`);
@@ -91,7 +91,7 @@ test("dialogs: new patient, report, source viewer, phone upload", async ({ app }
     () => app.main.getByRole("button", { name: "+ Nový pacient" }),
   );
 
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   await expect(app.main.getByRole("heading", { level: 1, name: /Poláček Daniel/ })).toBeVisible();
   await checkDialog(
     app,
@@ -107,7 +107,7 @@ test("dialogs: new patient, report, source viewer, phone upload", async ({ app }
     () => app.main.getByRole("button", { name: "[1]", exact: true }),
   );
 
-  await app.open("patient/S01/documents");
+  await app.open("patient/NO-S01/documents");
   await expect(app.main.getByRole("heading", { level: 1, name: /Křemínek Radovan/ })).toBeVisible();
   const d = new Discussion(app);
   await d.expand();
@@ -121,7 +121,7 @@ test("dialogs: new patient, report, source viewer, phone upload", async ({ app }
 });
 
 test("the phone dialog over another dialog keeps Tab and Escape to itself", async ({ app, page }) => {
-  await app.open("patient/S01/documents");
+  await app.open("patient/NO-S01/documents");
   await expect(app.main.getByRole("heading", { level: 1, name: /Křemínek Radovan/ })).toBeVisible();
   await app.main.getByRole("button", { name: "+ Nahrát dokument" }).click();
   const upload = app.dialog("Nahrát dokument");

@@ -8,7 +8,7 @@ async function openCase(app: App, nr: string, tab: string, name: RegExp): Promis
 }
 
 test("case 10 shows all eight tabs and a click selects one", async ({ app }) => {
-  await openCase(app, "10", "overview", /Poláček Daniel/);
+  await openCase(app, "NO-010", "overview", /Poláček Daniel/);
   const tabs = app.main.getByRole("tablist").getByRole("tab");
   await expect(tabs).toHaveText([
     "Přehled",
@@ -21,12 +21,17 @@ test("case 10 shows all eight tabs and a click selects one", async ({ app }) => 
     "Prognóza",
   ]);
   await app.openTab("Anamnéza");
-  // The tab is in the address as a path (/patient/10/anamnesis).
-  await expect(app.page).toHaveURL(/^[^#]*\/patient\/10\/anamnesis$/);
+  // The tab is in the address as a path (/patient/NO-010/anamnesis).
+  await expect(app.page).toHaveURL(/^[^#]*\/patient\/NO-010\/anamnesis$/);
+});
+
+test("an address from before the case number opens its case and shows the case number instead", async ({ app }) => {
+  await openCase(app, "10", "labs", /Poláček Daniel/);
+  await expect(app.page).toHaveURL(/^[^#]*\/patient\/NO-010\/labs$/);
 });
 
 test("the synthetic patient lists every tab, and one its data does not support says there is not enough data", async ({ app }) => {
-  await openCase(app, "S01", "documents", /Křemínek Radovan/);
+  await openCase(app, "NO-S01", "documents", /Křemínek Radovan/);
   await expect(app.main.getByRole("tablist").getByRole("tab")).toHaveCount(8);
   await app.openTab("Přehled");
   await expect(app.main.getByRole("heading", { level: 2, name: "Nedostatek údajů" })).toBeVisible();
@@ -36,7 +41,7 @@ test("the synthetic patient lists every tab, and one its data does not support s
 });
 
 test("Anamnéza lists the personal history with edit buttons", async ({ app }) => {
-  await openCase(app, "10", "anamnesis", /Poláček Daniel/);
+  await openCase(app, "NO-010", "anamnesis", /Poláček Daniel/);
   await expect(app.main.getByRole("heading", { level: 2, name: "Anamnéza" })).toBeVisible();
   await expect(app.main.getByText("Osobní anamnéza")).toBeVisible();
   const item = app.main.getByRole("listitem").filter({ hasText: "Hypertenzní nemoc" }).first();
@@ -44,7 +49,7 @@ test("Anamnéza lists the personal history with edit buttons", async ({ app }) =
 });
 
 test("Dokumenty lists the documents with readability, and the column filter narrows them", async ({ app }) => {
-  await openCase(app, "10", "documents", /Poláček Daniel/);
+  await openCase(app, "NO-010", "documents", /Poláček Daniel/);
   await expect(app.main.getByRole("heading", { level: 2, name: "Dokumenty (13)" })).toBeVisible();
   // Documents the PDF only cites are reported as missing originals.
   await expect(app.main.getByText("Chybí originály")).toBeVisible();
@@ -65,7 +70,7 @@ test("Dokumenty lists the documents with readability, and the column filter narr
 });
 
 test("Laboratoř of case 10 shows the undated panel without a trend", async ({ app }) => {
-  await openCase(app, "10", "labs", /Poláček Daniel/);
+  await openCase(app, "NO-010", "labs", /Poláček Daniel/);
   await expect(app.main.getByRole("heading", { level: 2, name: "Laboratoř · Hodnoty z dokumentu" })).toBeVisible();
   const row = app.main.getByRole("row", { name: /^Kreatinin S_CREAE/ });
   // Original value, unit and reference range are kept as the document gives them.
@@ -77,7 +82,7 @@ test("Laboratoř of case 10 shows the undated panel without a trend", async ({ a
 });
 
 test("Laboratoř of S01 shows four draws, the chart follows the picked test, and a value opens its source", async ({ app, page }) => {
-  await openCase(app, "S01", "labs", /Křemínek Radovan/);
+  await openCase(app, "NO-S01", "labs", /Křemínek Radovan/);
   await expect(app.main.getByRole("heading", { level: 2, name: "Laboratoř · Vývoj v čase" })).toBeVisible();
   await expect(app.main.getByText("4 odběry z dokumentace")).toBeVisible();
   const plt = app.main.getByRole("row", { name: /^Trombocyty B_PLT/ });
@@ -92,7 +97,7 @@ test("Laboratoř of S01 shows four draws, the chart follows the picked test, and
 });
 
 test("Upozornění groups the alerts and labels them as the assistant's observations", async ({ app }) => {
-  await openCase(app, "10", "alerts", /Poláček Daniel/);
+  await openCase(app, "NO-010", "alerts", /Poláček Daniel/);
   await expect(app.main.getByRole("heading", { level: 3, name: "K dotazu na MDT" })).toBeVisible();
   await expect(app.main.getByRole("heading", { level: 3, name: "Ostatní upozornění" })).toBeVisible();
   await expect(app.main.getByRole("heading", { level: 4, name: "Rozpor, další" })).toBeVisible();
@@ -102,7 +107,7 @@ test("Upozornění groups the alerts and labels them as the assistant's observat
 });
 
 test("Navrhovaný postup quotes guideline statements that open to their reason and source", async ({ app }) => {
-  await openCase(app, "10", "next", /Poláček Daniel/);
+  await openCase(app, "NO-010", "next", /Poláček Daniel/);
   await expect(app.main.getByRole("heading", { level: 3, name: "Doporučené postupy k dalšímu postupu" })).toBeVisible();
   await expect(app.main.getByText("ne pořadí možností pro tohoto pacienta", { exact: false })).toBeVisible();
   // The assistant does not propose the management.
@@ -121,7 +126,7 @@ test("Navrhovaný postup quotes guideline statements that open to their reason a
 });
 
 test("Retrospektivní odchylky is a read-only table with the guideline edition valid at each decision", async ({ app }) => {
-  await openCase(app, "10", "dev", /Poláček Daniel/);
+  await openCase(app, "NO-010", "dev", /Poláček Daniel/);
   await expect(app.main.getByRole("heading", { level: 2, name: "Odchylky a související zjištění" })).toBeVisible();
   await expect(app.main.getByText("4 zjištění · bez povinné akce")).toBeVisible();
   const table = app.main.getByRole("region", { name: "Tabulka odchylek a souvisejících zjištění" }).getByRole("table");
@@ -144,7 +149,7 @@ test("Retrospektivní odchylky is a read-only table with the guideline edition v
 });
 
 test("Prognóza shows the saved study search for the MDT date", async ({ app }) => {
-  await openCase(app, "10", "prognosis", /Poláček Daniel/);
+  await openCase(app, "NO-010", "prognosis", /Poláček Daniel/);
   const region = app.main.getByRole("region", { name: "Prognóza" });
   await expect(region.getByRole("heading", { level: 2, name: "Prognóza" })).toBeVisible();
   await expect(region.getByText("K datu MDT 22. 10. 2026", { exact: false })).toBeVisible();

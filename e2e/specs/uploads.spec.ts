@@ -10,7 +10,7 @@ import { S02_FILES } from "../intake";
 // NO-S01. Files are generated synthetic bytes, never patient documents.
 
 async function openDocsSegment(app: import("../fixtures").App): Promise<Discussion> {
-  await app.open("patient/S01/documents");
+  await app.open("patient/NO-S01/documents");
   await expect(app.main.getByRole("heading", { level: 1, name: /Křemínek Radovan/ })).toBeVisible();
   const d = new Discussion(app);
   await d.expand();
@@ -57,7 +57,7 @@ test("a document of another patient is flagged, never merged silently", async ({
 test("the administrator gets no upload zone", async ({ app }) => {
   await app.open();
   await app.loginAs("Ing. Kovář (správce systému)");
-  await app.open("patient/S01/documents");
+  await app.open("patient/NO-S01/documents");
   const d = new Discussion(app);
   await d.expand();
   await d.card.getByRole("button", { name: /^Dokumenty( \(\d+\))?$/ }).click();

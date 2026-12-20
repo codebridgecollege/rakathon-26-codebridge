@@ -7,7 +7,7 @@ import type { Locator } from "@playwright/test";
 const QUOTE = "Subj. nově předepsaný everolimus toleruje výbormně, nemá s ním žádný problém.";
 
 async function openFirstReference(app: App): Promise<Locator> {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   await expect(app.main.getByRole("heading", { level: 2, name: /^Aktuální stav pacienta/ })).toBeVisible();
   await app.main.getByRole("button", { name: "[1]", exact: true }).click();
   const viewer = app.dialog("Původní dokument");
@@ -73,7 +73,7 @@ test("the redaction demo swaps in the redacted image and hides the quote", async
 });
 
 test("an alert's page link opens the cited page", async ({ app }) => {
-  await app.open("patient/10/alerts");
+  await app.open("patient/NO-010/alerts");
   await app.main.getByRole("button", { name: /^Otevřít zdroj, strana 2: Další restaging\. 3\/2022/ }).click();
   const viewer = app.dialog("Původní dokument");
   await expect(viewer.getByRole("button", { name: "s. 2" })).toHaveAttribute("aria-pressed", "true");

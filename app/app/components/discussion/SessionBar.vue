@@ -9,7 +9,7 @@ import { useRouter } from "vue-router";
 import { useFluent } from "fluent-vue";
 import { dayAgenda } from "@codebridge/domain/calendar";
 import { surnameFirst } from "@codebridge/domain/names";
-import { nrOf } from "@codebridge/domain/case-data";
+import { caseNumber } from "../../lib/lists";
 import { inSession, runningSession } from "@codebridge/domain/discussion";
 import { usePatient } from "../../composables/usePatient";
 import { useListText } from "../../composables/useListText";
@@ -51,7 +51,7 @@ const lastName = (name: string) => name.split(" ").slice(-1)[0];
 // Moving to a case from the bar opens its discussion card again (the doctor's earlier choice for it is dropped).
 function go(file: string) {
   disc.clearChoice(file);
-  void router.push({ name: "patient", params: { nr: nrOf(file), tab: props.tab } });
+  void router.push({ name: "patient", params: { nr: caseNumber(file), tab: props.tab } });
 }
 function attendance() {
   if (session.value) overlay.open({ kind: "start", day: session.value.day, from: null, attOnly: false });

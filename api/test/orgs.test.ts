@@ -446,7 +446,9 @@ describe("idempotency keys", () => {
     const b = await w("POST", "/cases", body, "coord-b", key(10));
     expect(b.status).toBe(200);
     expect(b.body.data!.case_id).toBe("B-NO-100");
-    expect(b.text).not.toContain('"NO-100"');
+    // Org B's own case number is NO-100 too (counted per org), so the reply is checked for org A's case ID only.
+    expect(b.text).not.toContain('"case_id":"NO-100"');
+    expect(b.text).not.toContain('"id":"NO-100"');
     expect(await q("SELECT org_id, user_id, json_extract(response_json, '$.case_id') AS c FROM idempotency_keys ORDER BY org_id")).toEqual([
       { org_id: "demo-a", user_id: "coord", c: "NO-100" },
       { org_id: "demo-b", user_id: "coord", c: "B-NO-100" },

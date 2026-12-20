@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The patient detail route, /patient/<nr>/<tab> (screen S-3). A reload or a link opens it directly: the Worker serves
+// The patient detail route, /patient/<case number>/<tab> (screen S-3), e.g. /patient/NO-112/overview. A reload or a link opens it directly: the Worker serves
 // the app's page for /patient/<nr> and /patient/<nr>/<tab> (APP_ROUTES in api/scripts/app-routes.mjs).
 // Opening a case is an access the server logs (GET /cases/:id); a refusal returns to the list, and a doctor outside
 // the case's team is offered break-the-glass instead.
@@ -8,7 +8,6 @@ import { useRoute, useRouter } from "vue-router";
 import { useFluent } from "fluent-vue";
 import { definePageMeta } from "#imports";
 import { ApiError, type PatientRow } from "@codebridge/api-client";
-import { nrOf } from "@codebridge/domain/case-data";
 import PatientView from "../../../components/patient/PatientView.vue";
 import { useSessionStore } from "../../../stores/session";
 import { usePatientsStore } from "../../../stores/patients";
@@ -29,7 +28,15 @@ const overlay = useOverlayStore();
 
 const nr = computed(() => String(route.params.nr ?? ""));
 const tab = computed(() => (route.params.tab ? String(route.params.tab) : null));
-const row = computed(() => patients.rows.find((p) => nrOf(p.file) === nr.value) ?? null);
+const row = computed(() => patients.byRoute(nr.value) ?? null);
+// An old address (/patient/10/labs) shows the case number instead, with the same tab; replaced, so Back skips it.
+watch(
+  () => row.value?.caseNo,
+  (caseNo) => {
+    if (caseNo && caseNo !== nr.value) void router.replace({ name: "patient", params: { nr: caseNo, tab: tab.value ?? undefined } });
+  },
+  { immediate: true },
+);
 const errorMsg = computed(() => {
   const e = session.error;
   return e ? (e.message_cs ?? $t(e.message_id ?? "api-error-request-failed")) : "";

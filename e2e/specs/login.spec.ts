@@ -184,13 +184,13 @@ test("a lost session with nothing unsaved goes through the login and back to whe
   await app.patientRow("Poláček Daniel").getByRole("cell", { name: "Poláček Daniel", exact: false }).first().click();
   await relogin;
   await expect(app.main.getByRole("heading", { level: 1, name: /Poláček Daniel/ })).toBeVisible();
-  await expect(page).toHaveURL(/\/patient\/10\//);
+  await expect(page).toHaveURL(/\/patient\/NO-010\//);
   await expect(account(page, "MUDr. Svobodová")).toBeVisible();
   expect((await context.cookies()).some((c) => c.name === "__Host-cb_session")).toBe(true);
 });
 
 test("a lost session with an unsaved draft keeps the page, logs in in a second window and stores the draft", async ({ app, page, context }) => {
-  await page.goto("patient/10/overview");
+  await page.goto("patient/NO-010/overview");
   await logInAtIdp(page, DOCTOR_A);
   await expect(app.main.getByRole("heading", { level: 1, name: /Poláček Daniel/ })).toBeVisible();
   const d = new Discussion(app);
@@ -201,7 +201,7 @@ test("a lost session with an unsaved draft keeps the page, logs in in a second w
   await d.conclusion.blur();
   const dlg = page.getByRole("alertdialog", { name: "Přihlášení vypršelo" });
   await expect(dlg).toBeVisible();
-  await expect(page).toHaveURL(/\/patient\/10\//);
+  await expect(page).toHaveURL(/\/patient\/NO-010\//);
   const [popup] = await Promise.all([context.waitForEvent("page"), dlg.getByRole("button", { name: "Přihlásit se v novém okně" }).click()]);
   await expect(popup.getByRole("heading", { level: 1, name: "Přihlášení obnoveno" })).toBeVisible();
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && /\/api\/cases\/[^/]+\/protocol$/.test(new URL(r.url()).pathname) && r.ok());
@@ -226,7 +226,7 @@ test("an org B doctor logged in sees none of org A's patients, and an org A case
   await account(page, "MUDr. Vlčková").click();
   await expect(menu(page)).toContainText("Ukázková nemocnice B");
   await page.keyboard.press("Escape");
-  await page.goto(new URL("patient/10/overview", OIDC!).href);
+  await page.goto(new URL("patient/NO-010/overview", OIDC!).href);
   await expect(app.main.getByRole("heading", { level: 1, name: "Databáze pacientů" })).toBeVisible();
   await expect(app.patientRows().first()).toBeVisible();
   await expect(app.main.getByRole("heading", { level: 1, name: /Poláček/ })).toHaveCount(0);

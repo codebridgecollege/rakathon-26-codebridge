@@ -1,5 +1,5 @@
 // Scroll rules (issue #48). Nuxt's default scrolls to the top whenever the path changes, and a tab change is a path
-// change (/patient/10/labs to /patient/10/alerts), so reading further down a tab and switching tab threw the doctor back
+// change (/patient/NO-010/labs to /patient/NO-010/alerts), so reading further down a tab and switching tab threw the doctor back
 // to the top. Here a tab change within the same case keeps the scroll position; every other navigation behaves as in
 // Nuxt's default: a new screen or case starts at the top, and back or forward restores the saved position.
 import type { RouterConfig } from "@nuxt/schema";

@@ -2,6 +2,7 @@
 // by a code, the route of a case, and the readers of the stored workflow state those screens need.
 import type { CaseState, PatientRow } from "@codebridge/api-client";
 import { slotLocked } from "@codebridge/domain/slots";
+import { usePatientsStore } from "../stores/patients";
 
 // Static IDs per code, so the catalog check sees every one (docs/design/I18N.md, "IDs are static").
 export const STATUS_LABEL_IDS: Record<string, string> = {
@@ -27,9 +28,10 @@ export const WEEKDAY_IDS = ["lists-weekday-sun", "lists-weekday-mon", "lists-wee
 // The mini month's header row starts on Monday.
 export const MINI_WEEKDAY_IDS = [1, 2, 3, 4, 5, 6, 0].map((i) => WEEKDAY_IDS[i]!);
 
-// The patient view's route. Kept in one place, so the patient screens (ported separately) can change it in one line.
-// The case number is the file's number (/patient/10/overview).
-export const caseNumber = (file: string) => String(file).replace("_pacient.pdf", "");
+// The patient view's route, by the case number people see (/patient/NO-010/overview). Callers know a case by its file,
+// so the number comes from the list row. A case not in the list yet (an intake that just ended) gets its file's old
+// address, which the patient page still resolves (stores/patients.ts byRoute).
+export const caseNumber = (file: string) => usePatientsStore().byFile(file)?.caseNo ?? String(file).replace("_pacient.pdf", "");
 export const caseRoute = (file: string) => `/patient/${encodeURIComponent(caseNumber(file))}/overview`;
 
 // The stored state of a case by its list row's file (workflow.cases is keyed by case id).

@@ -5,7 +5,7 @@ import { Discussion, CONCLUSION } from "../discussion";
 // approval as an append-only history, a new version, and closing and reopening the case. Patient NO-010.
 
 test.beforeEach(async ({ app }) => {
-  await app.open("patient/10/overview");
+  await app.open("patient/NO-010/overview");
   await expect(app.main.getByRole("heading", { level: 1, name: /Poláček Daniel/ })).toBeVisible();
 });
 

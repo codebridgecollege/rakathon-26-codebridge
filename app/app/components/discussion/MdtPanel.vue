@@ -9,7 +9,7 @@ import { useRouter, useRoute } from "vue-router";
 import { useFluent } from "fluent-vue";
 import { abbreviateCs } from "@codebridge/domain/abbreviate";
 import { dayAgenda, DEMO_TODAY } from "@codebridge/domain/calendar";
-import { nrOf } from "@codebridge/domain/case-data";
+import { caseNumber } from "../../lib/lists";
 import { linkProse, topAlerts } from "@codebridge/domain/case-view";
 import { runningSession } from "@codebridge/domain/discussion";
 import { mdtPanelOf, type PanelEvent, type PanelFact } from "@codebridge/domain/mdt-panel";
@@ -86,7 +86,7 @@ const prev = computed(() => agenda.value[at.value - 1] ?? null);
 const next = computed(() => agenda.value[at.value + 1] ?? null);
 function go(file: string) {
   disc.clearChoice(file);
-  void router.push({ name: "patient", params: { nr: nrOf(file), tab: route.params.tab ? String(route.params.tab) : undefined } });
+  void router.push({ name: "patient", params: { nr: caseNumber(file), tab: route.params.tab ? String(route.params.tab) : undefined } });
 }
 
 const allCourse = ref(false);
