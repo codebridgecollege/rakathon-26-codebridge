@@ -27,6 +27,8 @@ const canUpload = computed(() => {
 // Each stored file shows its reading and the AI's result here too, with "Přečíst znovu", as in "Projednání na MDT":
 // otherwise the list says "zpracováno" for a document the AI did not read, with no way to see why or to read it again.
 const pipelineOn = computed(() => session.me?.features?.pipeline === true);
+// A case on prepared data takes no new document into its overview: said before the upload, not only after.
+const prepared = computed(() => useCasesStore().runsOnPrepared(props.o.file));
 function onSettled(since: string | null) {
   if (!p.value) return;
   void useUploadsStore().load({ file: p.value.file, id: p.value.id }, true);
@@ -38,6 +40,7 @@ function onSettled(since: string | null) {
   <div class="scrim" @click="overlay.close()" />
   <div class="modal" role="dialog" aria-modal="true" :aria-label="$t('patient-upload-title')">
     <div class="row spread"><h2>{{ $t("patient-upload-heading", { id: p?.id ?? "" }) }}</h2><button class="btn small" @click="overlay.close()">{{ $t("patient-close") }}</button></div>
+    <p v-if="prepared" class="fwarn small" role="note">{{ $t("patient-docs-prepared-case") }}</p>
     <CaseUploads v-if="p" :case-ref="{ file: p.file, id: p.id }" :locked="!canUpload" phone-target="documents">
       <template #pipeline="{ doc }">
         <div v-if="pipelineOn && doc?.content_stored && !doc.unread_reason && canUpload && doc.state !== 'prepared'" style="flex-basis:100%"><DocPipeline :doc-id="doc.id" @settled="onSettled" /></div>

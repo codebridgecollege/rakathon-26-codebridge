@@ -123,12 +123,24 @@ export const pipeline = new Hono<AppEnv>()
     const unread_reason = d.unread_reason;
     if (!r) return c.json({ document_id: docId, run: null, enabled: pipelineOn(c.env, c.var.viewer.org), unread_reason });
     const out = r.state === "done";
+    // A case whose current run is prepared data (a fixture) is left alone by the case merge (store/case-merge.ts), so a
+    // document read since never reaches the case. Said on the document, so a reading that went nowhere is not shown as
+    // if it counted; a document the prepared run itself rests on (an intake's attached uploads: recorded as the run's
+    // input, and marked "prepared") is in the case.
+    const cur = await orgQuery(
+      c,
+      `SELECT producer, json_type(input_hashes_json, '$."' || ?2 || '"') IS NOT NULL AS has_doc FROM extraction_runs WHERE org_id = ?org AND case_id = ?1 AND is_current = 1`,
+      d.case_id,
+      docId,
+    ).first<{ producer: string; has_doc: number }>();
+    const left_out = cur && cur.producer !== "pipeline" && cur.producer !== "nis" && !cur.has_doc && d.state !== "prepared" ? "prepared_case" : null;
     const get = async (name: string) => (out ? ((await (await c.env.DOCS.get(`${r.output_prefix}${name}`))?.json<Record<string, unknown>>()) ?? null) : null);
     const reasons = r.readability_reasons_json ? (JSON.parse(r.readability_reasons_json) as string[]) : [];
     return c.json({
       document_id: docId,
       enabled: pipelineOn(c.env, c.var.viewer.org),
       unread_reason,
+      left_out,
       run: {
         id: r.id, state: r.state, stage: r.stage, stage_cs: r.stage ? STAGE_CS[r.stage] ?? null : null, error_code: r.error_code, by: r.created_by_name, started_at: r.created_at, finished_at: r.finished_at,
         // Always labelled: this is the assistant's reading of the page by Tesseract, compared with the PDF text layer.

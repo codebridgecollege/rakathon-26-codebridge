@@ -105,6 +105,8 @@ onBeforeUnmount(() => {
 });
 
 const pipelineOn = computed(() => !!session.me?.features?.pipeline);
+// A case on prepared data takes no new document into its overview: said before anyone uploads, not only after.
+const prepared = computed(() => !!c.cd.value?.run?.producer && c.cd.value.run.producer !== "pipeline" && c.cd.value.run.producer !== "nis");
 // A case made by intake holds one stored file per document; a seeded case one PDF with all its parts.
 const ownFile = (d: DocumentInfo) => !!d.file && d.file !== dd.value.file;
 // A case made by "Nový pacient" is filed under its case number, which is no file: its uploads are counted instead of
@@ -123,6 +125,7 @@ const onSettled = (since: string | null) => void cases.refreshCase(c.p.value, si
 <template>
   <section class="card">
     <div class="head"><h2>{{ docs.length === all.length ? $t("patient-docs-title", { n: all.length }) : $t("patient-docs-title-filtered", { shown: docs.length, n: all.length }) }}</h2><span class="row"><span class="muted small">{{ $t("patient-docs-source") }}<template v-if="uploaded">{{ $t("patient-docs-source-uploaded", { n: all.length }) }}</template><span v-else lang="cs">{{ dd.file }}</span><template v-if="dd.pages != null">{{ $t("patient-docs-source-pages", { n: dd.pages }) }}</template><template v-else>{{ $t("patient-docs-source-pages-none") }}<Gap />{{ $t("patient-docs-source-pages-none-unit") }}</template></span><button class="btn primary small" @click="openUpload">{{ $t("patient-docs-upload") }}</button></span></div>
+    <p v-if="prepared" class="fwarn small" role="note" style="margin:0 0 10px">{{ $t("patient-docs-prepared-case") }}</p>
     <div v-if="dd.note" class="question missing" style="margin-bottom:10px"><span class="label">{{ $t("patient-docs-missing-originals") }}</span><p style="font-size:14px" lang="cs">{{ dd.note }}</p></div>
     <div class="toolbar" style="margin-bottom:10px"><input id="dq" v-model="view.docQuery" class="search" :placeholder="$t('patient-docs-search')" :aria-label="$t('patient-docs-search')"><button v-if="active" class="linkbtn small" @click="clearFilters">{{ $t("patient-docs-clear-filters", { n: active }) }}</button></div>
     <div class="scroll" :style="`min-height:${colOpen && colOpen in COLS ? 300 : 0}px`">

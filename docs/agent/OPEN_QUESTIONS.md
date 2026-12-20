@@ -179,6 +179,13 @@ experience.
 
 ## Decide as a team
 
+- [ ] Where does `ORL oddelenie.docx` come from? It is the one document of
+  case B-NO-100 in demo org B, uploaded on 2026-10-26 by the org's user
+  "Vlčková", stored but never read. Until someone confirms it is synthetic
+  (or cleared by FNO), it is not sent to the AI, as CLAUDE.md requires for
+  anything that may be real patient data. Juro to raise it with the team
+  (asked 2026-12-20). If it is not synthetic, remove it and record why.
+
 - [ ] NIS documents after an unlink (issue #22): a document that could not be
   withdrawn at the unlink (the case closed or its protocol approved, or the
   document being read) stays in the case, and nothing tries again, since

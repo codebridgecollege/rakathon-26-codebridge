@@ -76,6 +76,13 @@ export const useCasesStore = defineStore("cases", () => {
     return e && e.state === "ready" ? e.data : null;
   }
 
+  // Whether the case runs on prepared data (a fixture run): the case merge leaves such a case alone, so documents
+  // uploaded to it are stored and read but never reach its overview (store/case-merge.ts on the server).
+  function runsOnPrepared(file: string | null | undefined): boolean {
+    const p = readyData(file)?.extraction?.run.producer;
+    return !!p && p !== "pipeline" && p !== "nis";
+  }
+
   // The state of a case for a view: "absent" without creating an entry.
   function stateOf(file: string | null | undefined): CaseEntry["state"] {
     return (file && entries.get(file)?.state) || "absent";
@@ -265,5 +272,5 @@ export const useCasesStore = defineStore("cases", () => {
     now = fn;
   }
 
-  return { entries, openFile, caseOf, stateOf, readyData, ensureCase, loadCase, refreshCase, retry, ensureGuidance, retryGuidance, caseFileOfDoc, evictOld, reset, setOpen, setClock };
+  return { entries, openFile, caseOf, stateOf, readyData, runsOnPrepared, ensureCase, loadCase, refreshCase, retry, ensureGuidance, retryGuidance, caseFileOfDoc, evictOld, reset, setOpen, setClock };
 });

@@ -426,6 +426,10 @@ patient-docs-ai-done = { $n ->
    *[other] AI: { $n } údajov
 }
 patient-docs-ai-off = AI nie je na serveri zapnutá.
+# A document uploaded to a case on prepared data (a demo patient's fixture): it is read, but the case merge
+# leaves the prepared run alone, so it never reaches the overview.
+patient-docs-left-out-prepared = Do prehľadu prípadu sa nepridá: prípad používa vopred pripravené dáta a nové čítanie ich nenahrádza.
+patient-docs-prepared-case = Prípad používa vopred pripravené dáta. Novo nahrané dokumenty sa uložia a prečítajú, ale do prehľadu, časovej osi, laboratória ani súhrnu sa nepridajú.
 patient-docs-ai-failed = AI dokument neprečítala. { ai-not-read-reason }
 patient-docs-ai-partial = AI neprečítala strany { $pages }. { ai-not-read-reason }
 patient-docs-ai-image = AI neprečítala obraz strán { $pages }; údaje z nich sú z textového čítania. { ai-not-read-reason }
