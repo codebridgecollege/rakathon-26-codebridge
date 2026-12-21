@@ -2,7 +2,7 @@
 // here: answers are written by hand, as a model could write them, including the ways it goes wrong.
 import { describe, expect, it } from "vitest";
 import { factWords } from "../src/extraction/compose";
-import { acceptBrief, briefFacts, briefPrompt, droppedAlert, withBriefAlerts, withheldAlert, withKeyFindings, writtenSort, type Alert, type BriefAnswer, type DocumentSource, type Fact, type FactDate } from "../src/extraction/index";
+import { acceptBrief, briefFacts, briefPrompt, droppedAlert, finishBrief, withBriefAlerts, withheldAlert, withKeyFindings, writtenSort, type Alert, type BriefAnswer, type DocumentSource, type Fact, type FactDate } from "../src/extraction/index";
 
 function date(as_written: string | null): FactDate {
   if (!as_written) return { as_written: null, precision: null, sort: null };
@@ -191,6 +191,38 @@ describe("withKeyFindings", () => {
     const accepted = acceptBrief(answer, { sources }, [progression, lastMr], new Map([["F1", progression.id], ["F2", lastMr.id]]), { model: null, prompt: null });
     expect(accepted.dropped.filter((d) => d.sentence !== "question")).toEqual([]);
     expect(accepted.brief?.sentences).toHaveLength(2);
+  });
+});
+
+describe("finishBrief", () => {
+  const progression = fact("diagnosis", { text: "Progrese GBM dle RANO", disease_status: "progression", primary: true }, { date: date("9/2026") });
+  const lastMr = fact("imaging", { modality: "MR", region: "mozek", finding_text: "další progrese sytící se složky na 24 x 19 mm", response: null }, { date: date("29.9.2026"), status: "done", certainty: "verify", sources: ["s4"] });
+  const own = [...sources, src("s4", "D1", "MR mozku 29.9.2026: další progrese sytící se složky na 24 x 19 mm")];
+  const r = { facts: [progression, lastMr], sources: own, alerts: [] as Alert[] };
+
+  it("makes the key findings the brief when every sentence of the model's was dropped, and says sentences were dropped", () => {
+    const dropped = [{ sentence: 0 as const, reasons: ["date" as const], facts: [progression.id] }];
+    const out = finishBrief(r, [progression], { brief: null, dropped });
+    expect(out.brief).toEqual({
+      sentences: [
+        { text: "9/2026: Progrese GBM dle RANO.", facts: [progression.id], key_finding: { verify: false } },
+        { text: "29.9.2026: MR mozek: další progrese sytící se složky na 24 x 19 mm.", facts: [lastMr.id], key_finding: { verify: true } },
+      ],
+      made_by: { model: null, prompt: null },
+    });
+    expect(out.run.alerts.map((a) => a.rule).sort()).toEqual(["brief_sentences_dropped", "brief_unverified_withheld"]);
+  });
+
+  it("states the key findings, the unverified marked, when no fact is verified and the model is not asked", () => {
+    const out = finishBrief(r, [], null);
+    expect(out.brief?.sentences.map((x) => x.key_finding)).toEqual([{ verify: false }, { verify: true }]);
+    // The withheld alert lists what the brief rests nothing on.
+    expect(out.run.alerts.find((a) => a.rule === "brief_unverified_withheld")?.facts).toEqual([lastMr.id]);
+  });
+
+  it("gives no brief and no brief alert when there is nothing to state", () => {
+    const out = finishBrief({ facts: [other], sources, alerts: [] as Alert[] }, [], { brief: null, dropped: [{ sentence: 0, reasons: ["number"], facts: [] }] });
+    expect(out).toEqual({ run: { facts: [other], sources, alerts: [] }, brief: null });
   });
 });
 

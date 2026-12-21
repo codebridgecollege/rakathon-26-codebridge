@@ -8,7 +8,7 @@ import { composeFragments, FRAGMENT_SCHEMA, type Fragment } from "@codebridge/do
 import type { ExtractionRun, RunStage } from "@codebridge/domain/extraction/index";
 import { withCaseRulesAndViews } from "@codebridge/domain/extraction/compose";
 import { currentRunRow, matchInputs, prepareRun, queueQuestionDraft, storeRun, withoutDocuments } from "./runs";
-import { orgStmt } from "./sql";
+import { orgKey, orgStmt } from "./sql";
 import { Tx } from "./write";
 import { sha256Hex } from "./work";
 import type { Viewer } from "@codebridge/domain/access";
@@ -255,6 +255,30 @@ export async function storeCaseRun(env: Env, org: string, caseId: string, who: V
     throw e;
   }
   return { result: "stored", documents: docIds.length, facts: final.facts.length, run_id: final.run.id };
+}
+
+/**
+ * A case merge that stored nothing, as the merge records it: a run the validator refused (RunInvalid), a merge that
+ * gave up ("gave_up") or failed after its retries ("merge_failed"). `at` is when the refused run was composed (else when
+ * it failed); the issues are codes and paths only, never text. Without it the failure is silent: the documents say
+ * "processed" while the case keeps its older run. The document's pipeline status (routes/pipeline.ts) says so. Kept
+ * under runs/<case>/, which the demo reset and the patient erase delete; a run stored later clears it.
+ */
+export type CaseRefusal = { at: string; issues: { code: string; path: string }[] };
+
+const refusalKey = (org: string, caseId: string) => orgKey(org, `runs/${caseId}/refused.json`);
+
+export async function recordRefusal(env: Env, org: string, caseId: string, issues: { code: string; path: string }[], at: string): Promise<void> {
+  const body: CaseRefusal = { at, issues: issues.slice(0, 20).map((i) => ({ code: i.code, path: i.path })) };
+  await env.DOCS.put(refusalKey(org, caseId), JSON.stringify(body), { httpMetadata: { contentType: "application/json" } });
+}
+
+export async function clearRefusal(env: Env, org: string, caseId: string): Promise<void> {
+  await env.DOCS.delete(refusalKey(org, caseId));
+}
+
+export async function caseRefusal(env: Env, org: string, caseId: string): Promise<CaseRefusal | null> {
+  return (await (await env.DOCS.get(refusalKey(org, caseId)))?.json<CaseRefusal>()) ?? null;
 }
 
 /** Composes and stores in one go, without the brief (tests, and a caller with no model step). */

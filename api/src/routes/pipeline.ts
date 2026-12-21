@@ -13,6 +13,7 @@ import { POOL_SIZE, pageReader, pipelineOn } from "../services/page-reader";
 import { openCase } from "./access-check";
 import { actorOf, answer, caseFor, label, orgQuery, tx } from "./write-context";
 import { pipelineOff as off, startRun } from "./pipeline-start";
+import { caseRefusal } from "../store/case-merge";
 import { modelOn } from "../workflows/extract-document";
 import { aiReason, type Fragment } from "@codebridge/domain/fragments";
 import type { AiStatus } from "@codebridge/domain/wire";
@@ -95,6 +96,9 @@ export async function aiStatus(env: Env, org: string, r: { id: string; state: st
   return failed("not_started");
 }
 
+// How long after a reading ends its case merge may still be going before the document says it failed.
+const MERGE_LOST_MS = 20 * 60_000;
+
 export const pipeline = new Hono<AppEnv>()
   .post("/documents/:id/process", async (c) => {
     const docId = c.req.param("id");
@@ -129,11 +133,37 @@ export const pipeline = new Hono<AppEnv>()
     // input, and marked "prepared") is in the case.
     const cur = await orgQuery(
       c,
-      `SELECT producer, json_type(input_hashes_json, '$."' || ?2 || '"') IS NOT NULL AS has_doc FROM extraction_runs WHERE org_id = ?org AND case_id = ?1 AND is_current = 1`,
+      `SELECT producer, created_at, json_type(input_hashes_json, '$."' || ?2 || '"') IS NOT NULL AS has_doc FROM extraction_runs WHERE org_id = ?org AND case_id = ?1 AND is_current = 1`,
       d.case_id,
       docId,
-    ).first<{ producer: string; has_doc: number }>();
-    const left_out = cur && cur.producer !== "pipeline" && cur.producer !== "nis" && !cur.has_doc && d.state !== "prepared" ? "prepared_case" : null;
+    ).first<{ producer: string; created_at: string; has_doc: number }>();
+    // A failed pipeline run starts no AI: nothing to say about it beyond the run's own failure.
+    const ai = r.state === "error" ? null : await aiStatus(c.env, c.var.viewer.org, r, d.identity);
+    // The case's last merge stored nothing (store/case-merge.ts recordRefusal: refused by the validator, gave up or
+    // failed): the case still shows its older run. Timestamps only, all ISO in UTC. "case_refused" on a document whose
+    // page reading or AI step finished after the current run was made and by the time the failed run was composed (the
+    // reading was in it and is not in the case); "case_stale" on every other document of the case, since the overview
+    // is older than the case's documents say.
+    const refusal = await caseRefusal(c.env, c.var.viewer.org, d.case_id);
+    const since = cur?.created_at ?? "";
+    const readAt = out ? ([r.finished_at, ai?.state === "queued" || ai?.state === "running" ? null : ai?.finished_at].filter((x): x is string => !!x).sort().pop() ?? "") : "";
+    const failed = !!refusal && refusal.at > since;
+    // A reading no case run holds yet whose merge neither stored nor failed for this long: the merge never ran or never
+    // ended (a merge that waits on the model stays well under it). Said as a failure rather than followed forever.
+    const unmerged = readAt > since && d.state !== "prepared" && (!failed || readAt > refusal!.at);
+    const lost = unmerged && Date.now() - Date.parse(readAt) > MERGE_LOST_MS;
+    const left_out =
+      cur && cur.producer !== "pipeline" && cur.producer !== "nis" && !cur.has_doc && d.state !== "prepared"
+        ? "prepared_case"
+        : (failed && readAt > since && readAt <= refusal!.at) || lost
+          ? "case_refused"
+          : failed
+            ? "case_stale"
+            : null;
+    // This document's newest reading has ended and no case run holds it yet: its merge is still going (or its brief
+    // step is), so the page keeps following it rather than stopping at "AI hotovo", also under an older failure's
+    // "case_stale", which the merge's run clears.
+    const merge_pending = left_out !== "prepared_case" && left_out !== "case_refused" && unmerged;
     const get = async (name: string) => (out ? ((await (await c.env.DOCS.get(`${r.output_prefix}${name}`))?.json<Record<string, unknown>>()) ?? null) : null);
     const reasons = r.readability_reasons_json ? (JSON.parse(r.readability_reasons_json) as string[]) : [];
     return c.json({
@@ -141,6 +171,7 @@ export const pipeline = new Hono<AppEnv>()
       enabled: pipelineOn(c.env, c.var.viewer.org),
       unread_reason,
       left_out,
+      merge_pending,
       run: {
         id: r.id, state: r.state, stage: r.stage, stage_cs: r.stage ? STAGE_CS[r.stage] ?? null : null, error_code: r.error_code, by: r.created_by_name, started_at: r.created_at, finished_at: r.finished_at,
         // Always labelled: this is the assistant's reading of the page by Tesseract, compared with the PDF text layer.
@@ -154,8 +185,7 @@ export const pipeline = new Hono<AppEnv>()
       },
       labs: await get("labs.json"),
       diff_points: ((await get("diff.json")) as { points?: unknown } | null)?.points ?? null,
-      // A failed pipeline run starts no AI: nothing to say about it beyond the run's own failure.
-      ai: r.state === "error" ? null : await aiStatus(c.env, c.var.viewer.org, r, d.identity),
+      ai,
     });
   })
   // Before a demo: the first call after a deploy waits for the container image (minutes); this brings up every

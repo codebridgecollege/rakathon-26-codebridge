@@ -105,8 +105,9 @@ export function withheldAlert(run: Pick<ExtractionRun, "facts">, offered: readon
  * failure case: a critical fact left out of the summary). Each is added as its own sentence in its own words with its
  * date, never reworded, after the model's; one not verified and not confirmed by a doctor is marked for checking.
  * Restatements of one finding count once, verified ones first. The withheld alert still lists such a fact, since the
- * model did not rest anything on it. Only a run that has a brief gets them: without one nothing reads as complete.
- * The mark is set when the brief is composed; a confirmation withdrawn later shows at the next case merge.
+ * model did not rest anything on it. finishBrief also adds them when the model wrote no sentence that stands, so they
+ * can be the whole brief. The mark is set when the brief is composed; a confirmation withdrawn later shows at the next
+ * case merge.
  */
 export function withKeyFindings(brief: Brief, run: Pick<ExtractionRun, "facts" | "sources">, options: BriefOptions = {}): Brief {
   const confirmed = new Set(options.confirmed ?? []);
@@ -140,6 +141,26 @@ export function withKeyFindings(brief: Brief, run: Pick<ExtractionRun, "facts" |
     added.push({ text, facts: [f.id], key_finding: { verify: f.certainty !== "clear" && !confirmed.has(f.id) } });
   }
   return added.length ? { ...brief, sentences: [...brief.sentences, ...added] } : brief;
+}
+
+/**
+ * What the brief step leaves on the run: the brief and the step's alerts. The model's accepted sentences (none when it
+ * was not asked, refused, or every sentence was dropped) are followed by the key findings they leave unstated
+ * (withKeyFindings), so a run whose model sentences all failed the backing check, or that has no verified fact, still
+ * states its newest imaging and disease status, marked for checking, instead of no brief at all. Such a brief is
+ * made by no model (made_by null). With a brief the alerts say what it leaves out and what was dropped; with none,
+ * nothing reads as complete and there are none. `accepted` is null when the model gave no answer.
+ */
+export function finishBrief<R extends Pick<ExtractionRun, "facts" | "sources" | "alerts">>(
+  run: R,
+  offered: readonly Fact[],
+  accepted: Pick<AcceptedBrief, "brief" | "dropped"> | null,
+  options: BriefOptions = {},
+): { run: R; brief: Brief | null } {
+  const base: Brief = accepted?.brief ?? { sentences: [], made_by: { model: null, prompt: null } };
+  const withKeys = withKeyFindings(base, run, options);
+  const brief = withKeys.sentences.length ? withKeys : null;
+  return { run: withBriefAlerts(run, offered, brief ? { brief, dropped: accepted?.dropped ?? [] } : null), brief };
 }
 
 /** At most this many key-finding sentences: a CT with five findings is not five sentences of the brief. */

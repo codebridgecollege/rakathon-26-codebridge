@@ -50,8 +50,10 @@ const id = computed(() => props.docId);
 const run = ref<Run | null>(null);
 const ai = ref<AiStatus | null>(null);
 const unread = ref<string | null>(null);
-// The server's word that what is read here does not reach the case (a case on prepared data).
+// The server's word that what is read here does not reach the case (a case on prepared data, a case merge that
+// stored nothing), and that the merge after the newest reading is still going.
 const leftOut = ref<string | null>(null);
+const mergePending = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
 // Bumped when the component goes away or the user changes, so a running poll loop sees it is stale and stops.
@@ -66,6 +68,7 @@ async function load(): Promise<Run | null> {
     ai.value = r.ai ?? null;
     unread.value = typeof r.unread_reason === "string" ? r.unread_reason : null;
     leftOut.value = r.left_out ?? null;
+    mergePending.value = r.merge_pending === true;
   } catch (e) {
     if (mine !== gen) return null;
     error.value = errorText($t, e);
@@ -113,8 +116,13 @@ async function poll(mine: number, runEnded: boolean) {
     if (aiPending(ai.value)) aiFollowed = true;
     else if (runSettled) {
       // The AI part ended (or never ran): its case run follows its fragment.
-      if (aiFollowed) emit("settled", ai.value?.finished_at ?? null);
-      break;
+      if (aiFollowed) {
+        emit("settled", ai.value?.finished_at ?? null);
+        aiFollowed = false;
+      }
+      // Followed on until the case merge stores the reading or says it stored nothing, so a refused merge shows here
+      // without a reload.
+      if (!mergePending.value) break;
     }
   }
   // A run still going when polling stops keeps the button off (a second start would only be refused); opening the
@@ -135,7 +143,7 @@ async function init() {
   busy.value = false;
   error.value = null;
   const r = await load();
-  if (mine !== gen || !r || (finished(r) && !aiPending(ai.value))) return;
+  if (mine !== gen || !r || (finished(r) && !aiPending(ai.value) && !mergePending.value)) return;
   busy.value = !finished(r);
   await poll(mine, finished(r));
 }
@@ -162,7 +170,7 @@ const unreadTitle = computed(() => (unread.value === "too_large" ? $t("upload-un
 
 <template>
   <span v-if="unread" class="note"><span class="chip plain st-attention" :title="unreadTitle">{{ $t("upload-unread") }}</span>{{ " " }}<span class="muted">{{ unreadTitle }}</span>{{ " " }}<a :href="useApi().originalUrl(id)" download @click.stop>{{ $t("upload-original") }}</a></span>
-  <span v-else class="note"><button class="btn small" :disabled="busy" @click.stop.prevent="start">{{ btnText }}</button>{{ " " }}<span v-if="error" class="fwarn" role="alert">{{ error }}</span><template v-if="run"><span v-if="run.state === 'error'" class="fwarn">{{ $t("patient-docs-pipe-failed", { code: run.error_code || "other" }) }}</span><span v-else-if="run.state !== 'done'" class="muted">{{ $t("patient-docs-pipe-reading") }}<span v-if="run.stage_cs" lang="cs">{{ run.stage_cs }}</span><template v-else>{{ $t("patient-docs-pipe-queued") }}</template>{{ $t("patient-docs-pipe-reading-end") }}</span><template v-else><span :title="reasons"><span lang="cs">{{ run.label_cs }}</span>{{ $t("patient-docs-pipe-readability") }}<span v-if="run.readability_cs" lang="cs">{{ run.readability_cs }}</span><Gap v-else />{{ $t("patient-docs-pipe-verify", { n: run.verify_count ?? 0 }) }}<template v-if="run.lab_points">{{ $t("patient-docs-pipe-labs", { n: run.lab_points }) }}<template v-if="run.lab_unclear != null">{{ run.lab_unclear }}</template><Gap v-else />{{ $t("patient-docs-pipe-labs-end") }}</template><template v-if="run.diff">{{ $t("patient-docs-pipe-diff") }}<template v-if="run.diff.same != null">{{ run.diff.same }}</template><Gap v-else />{{ $t("patient-docs-pipe-diff-same") }}<template v-if="run.diff.verify != null">{{ run.diff.verify }}</template><Gap v-else />{{ $t("patient-docs-pipe-diff-verify") }}<template v-if="run.diff.silent">, <b>{{ $t("patient-docs-pipe-diff-silent", { n: run.diff.silent }) }}</b></template><template v-if="run.diff.missing">, <b>{{ $t("patient-docs-pipe-diff-missing", { n: run.diff.missing }) }}</b></template></template>.</span><template v-if="run.readability_alert_cs">{{ " " }}<span class="fwarn" role="alert" lang="cs">{{ run.readability_alert_cs }}</span></template></template></template><template v-if="ai && ai.state !== 'failed'">{{ " " }}<span v-if="ai.state === 'queued'" class="muted" data-ai="queued">{{ $t("patient-docs-ai-queued") }}</span><span v-else-if="ai.state === 'running'" class="muted" data-ai="running">{{ $t("patient-docs-ai-running") }}</span><span v-else-if="ai.state === 'off'" class="muted" data-ai="off">{{ $t("patient-docs-ai-off") }}</span><b v-else-if="ai.state === 'done'" data-ai="done">{{ $t("patient-docs-ai-done", { n: ai.facts ?? 0 }) }}.</b></template><template v-if="aiWarn">{{ " " }}<span class="fwarn aiwarn" role="alert" data-ai="warn">{{ aiWarn }}</span></template><template v-if="leftOut === 'prepared_case'">{{ " " }}<span class="fwarn" role="alert" data-left-out="prepared_case">{{ $t("patient-docs-left-out-prepared") }}</span></template></span>
+  <span v-else class="note"><button class="btn small" :disabled="busy" @click.stop.prevent="start">{{ btnText }}</button>{{ " " }}<span v-if="error" class="fwarn" role="alert">{{ error }}</span><template v-if="run"><span v-if="run.state === 'error'" class="fwarn">{{ $t("patient-docs-pipe-failed", { code: run.error_code || "other" }) }}</span><span v-else-if="run.state !== 'done'" class="muted">{{ $t("patient-docs-pipe-reading") }}<span v-if="run.stage_cs" lang="cs">{{ run.stage_cs }}</span><template v-else>{{ $t("patient-docs-pipe-queued") }}</template>{{ $t("patient-docs-pipe-reading-end") }}</span><template v-else><span :title="reasons"><span lang="cs">{{ run.label_cs }}</span>{{ $t("patient-docs-pipe-readability") }}<span v-if="run.readability_cs" lang="cs">{{ run.readability_cs }}</span><Gap v-else />{{ $t("patient-docs-pipe-verify", { n: run.verify_count ?? 0 }) }}<template v-if="run.lab_points">{{ $t("patient-docs-pipe-labs", { n: run.lab_points }) }}<template v-if="run.lab_unclear != null">{{ run.lab_unclear }}</template><Gap v-else />{{ $t("patient-docs-pipe-labs-end") }}</template><template v-if="run.diff">{{ $t("patient-docs-pipe-diff") }}<template v-if="run.diff.same != null">{{ run.diff.same }}</template><Gap v-else />{{ $t("patient-docs-pipe-diff-same") }}<template v-if="run.diff.verify != null">{{ run.diff.verify }}</template><Gap v-else />{{ $t("patient-docs-pipe-diff-verify") }}<template v-if="run.diff.silent">, <b>{{ $t("patient-docs-pipe-diff-silent", { n: run.diff.silent }) }}</b></template><template v-if="run.diff.missing">, <b>{{ $t("patient-docs-pipe-diff-missing", { n: run.diff.missing }) }}</b></template></template>.</span><template v-if="run.readability_alert_cs">{{ " " }}<span class="fwarn" role="alert" lang="cs">{{ run.readability_alert_cs }}</span></template></template></template><template v-if="ai && ai.state !== 'failed'">{{ " " }}<span v-if="ai.state === 'queued'" class="muted" data-ai="queued">{{ $t("patient-docs-ai-queued") }}</span><span v-else-if="ai.state === 'running'" class="muted" data-ai="running">{{ $t("patient-docs-ai-running") }}</span><span v-else-if="ai.state === 'off'" class="muted" data-ai="off">{{ $t("patient-docs-ai-off") }}</span><b v-else-if="ai.state === 'done'" data-ai="done">{{ $t("patient-docs-ai-done", { n: ai.facts ?? 0 }) }}.</b></template><template v-if="aiWarn">{{ " " }}<span class="fwarn aiwarn" role="alert" data-ai="warn">{{ aiWarn }}</span></template><template v-if="leftOut === 'prepared_case'">{{ " " }}<span class="fwarn" role="alert" data-left-out="prepared_case">{{ $t("patient-docs-left-out-prepared") }}</span></template><template v-else-if="leftOut === 'case_refused' || leftOut === 'case_stale'">{{ " " }}<span class="fwarn" role="alert" :data-left-out="leftOut">{{ $t(leftOut === "case_refused" ? "patient-docs-left-out-refused" : "patient-docs-left-out-stale") }}</span></template></span>
 </template>
 
 <style scoped>

@@ -419,6 +419,8 @@ patient-docs-ai-off = The AI is not switched on on the server.
 # A document uploaded to a case on prepared data (a demo patient's fixture): it is read, but the case merge
 # leaves the prepared run alone, so it never reaches the overview.
 patient-docs-left-out-prepared = Not added to the case overview: the case uses prepared data, which a new reading does not replace.
+patient-docs-left-out-refused = Not in the case overview: the case could not be built with this reading, so the overview shows its previous state. Report this to the administrator.
+patient-docs-left-out-stale = The case's last update could not be built; the overview shows its previous state. Report this to the administrator.
 patient-docs-prepared-case = This case uses prepared data. Newly uploaded documents are stored and read, but they are not added to the overview, timeline, labs or summary.
 patient-docs-ai-failed = The AI did not read the document. { ai-not-read-reason }
 patient-docs-ai-partial = The AI did not read pages { $pages }. { ai-not-read-reason }

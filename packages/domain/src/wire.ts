@@ -319,8 +319,12 @@ export type DocumentPipeline = {
   // Why the pipeline does not read the document (migration 0024); null when it does.
   unread_reason?: UnreadReason | null;
   // Why what was read from the document does not reach the case: "prepared_case", the case runs on prepared data,
-  // which the case merge leaves alone. Null when it does reach the case.
-  left_out?: "prepared_case" | null;
+  // which the case merge leaves alone; "case_refused", the case merge with this reading stored nothing (its run failed
+  // the format's checks, or the merge failed) and the case keeps its older run; "case_stale", the case's last merge
+  // stored nothing, so its overview is older than its documents. Null when it does reach the case.
+  left_out?: "prepared_case" | "case_refused" | "case_stale" | null;
+  // The newest reading has ended and no case run holds it yet: the case merge is still going.
+  merge_pending?: boolean;
 };
 
 // "Import z NIS" (issue #22): the link a patient row has to a NIS record, and the candidates of a search.

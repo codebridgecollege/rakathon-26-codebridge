@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { acceptBrief, briefFacts, briefPrompt, isBriefAnswer, withBriefAlerts } from "@codebridge/domain/extraction/brief";
+import { acceptBrief, briefFacts, briefPrompt, finishBrief, isBriefAnswer } from "@codebridge/domain/extraction/brief";
 import { composeViews } from "@codebridge/domain/extraction/compose";
 import { applyCaseRules } from "@codebridge/domain/extraction/rules";
 import { aiFragmentIds, draftDocument, sha256Hex, type CallAnswer, type PageReading } from "../src/domain/extract/build";
@@ -312,7 +312,9 @@ async function main() {
           answer = null;
         }
         const accepted = acceptBrief(answer, run, facts, refs, { model, prompt: bprompt.ref });
-        run = { ...withBriefAlerts(run, facts, accepted), brief: accepted.brief, question_draft: draftQuestion ? accepted.question : null };
+        // As the Worker's brief step (api/src/domain/brief.ts): the key findings follow the model's sentences.
+        const finished = finishBrief(run, facts, accepted);
+        run = { ...finished.run, brief: finished.brief, question_draft: draftQuestion ? accepted.question : null };
         const written = isBriefAnswer(answer) ? answer : { sentences: [], question: null };
         const dropped = accepted.dropped.map((x) => ({ sentence: x.sentence, reasons: x.reasons }));
         console.log(`${c.id} brief: ${facts.length} verified facts offered, ${accepted.brief?.sentences.length ?? 0} of ${written.sentences.length} sentences kept, question ${accepted.question ? "kept" : written.question ? "dropped" : "none"}; dropped ${JSON.stringify(dropped)}`);

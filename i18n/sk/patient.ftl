@@ -431,6 +431,8 @@ patient-docs-ai-off = AI nie je na serveri zapnutá.
 # A document uploaded to a case on prepared data (a demo patient's fixture): it is read, but the case merge
 # leaves the prepared run alone, so it never reaches the overview.
 patient-docs-left-out-prepared = Do prehľadu prípadu sa nepridá: prípad používa vopred pripravené dáta a nové čítanie ich nenahrádza.
+patient-docs-left-out-refused = Do prehľadu prípadu sa nedostalo: prípad sa s týmto čítaním nepodarilo zostaviť, prehľad preto ukazuje predchádzajúci stav. Nahláste to správcovi.
+patient-docs-left-out-stale = Poslednú aktualizáciu prípadu sa nepodarilo zostaviť; prehľad ukazuje predchádzajúci stav. Nahláste to správcovi.
 patient-docs-prepared-case = Prípad používa vopred pripravené dáta. Novo nahrané dokumenty sa uložia a prečítajú, ale do prehľadu, časovej osi, laboratória ani súhrnu sa nepridajú.
 patient-docs-ai-failed = AI dokument neprečítala. { ai-not-read-reason }
 patient-docs-ai-partial = AI neprečítala strany { $pages }. { ai-not-read-reason }
