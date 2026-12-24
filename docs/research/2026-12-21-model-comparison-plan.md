@@ -1,221 +1,131 @@
-# Comparing models for fact extraction: plan
+# Comparing models for fact extraction
 
-Status: proposal, 2026-12-21, revised 2026-12-24. Synthetic data only. Nothing here has been run yet except the endpoint
-checks below.
+Status: 2026-12-24. A small comparison for the proof of concept, on synthetic documents only. The full comparison
+waits for funding (Juro, 2026-12-24); its outline is at the end.
 
 **Fact extraction** is the step that turns a document's page text into the facts the doctor sees (diagnoses, imaging,
 treatment, plans), each with its quote and date. It runs on `openai/gpt-6-luna` at reasoning effort "low" on the
-OpenRouter endpoint `azure/eu` ([the switch](2026-11-06-openrouter-switch.md)). The Worker sends one call per document
-part (one report of a multi-report file).
+OpenRouter endpoint `azure/eu` ([the switch](2026-11-06-openrouter-switch.md)), one call per document part (one
+report of a multi-report file).
 
-## The decision this informs, and why now
+## The decision, and why
 
-Which model and effort the document pipeline uses for extraction, and which model runs the new "what was missed" pass.
-On 2026-12-20 the re-read of all pipeline cases showed the problem: synthetic patient NO-020 came back with 15 facts
-where the previous run had 33. Our checks removed none. The model returned fewer, and it left out the sepsis, the acute
-kidney injury and five other diagnoses. The current evaluation (`pipeline/eval.py`) would not notice this. It checks
-named failure cases (a negation read as positive, a request read as done), not how much of a document is extracted. A
-missing fact never fails it.
+Which model extracts the facts, so that the demo catches what the documents say. On 2026-12-20 the re-read of all
+pipeline cases showed the problem: synthetic patient NO-020 came back with 15 facts where the previous run had 33. Our
+checks removed none. Luna returned fewer and left out the sepsis, the acute kidney injury and five other diagnoses.
+Our evaluation (`pipeline/eval.py`) checks named failure cases, not how much of a document is extracted, so it would
+not notice.
 
-Budget: about three days of work and about $105 of model calls; the run stops for a decision if the spend passes $150 (details
-under "How to run it"). Stop as soon as one setup is clearly good enough.
+Juro asked for two candidates only, Claude Opus 5.6 and Gemini Neon, and for the run to stay cheap.
 
-## What to measure
+## How it was run
 
-Per setup, on each document:
+- **Same input as production.** `api/scripts/model-compare.ts` reads the outputs production stored for each document
+  (page readings, parts, identity results) and builds the request the Worker's extract step builds (`readingFor`,
+  `buildPayload`, pseudonymization), with only the model and endpoint swapped. The answers go through the Worker's
+  checks (`draftDocument`). Rebuilding Luna's stored answers this way gave exactly the facts production stored, for
+  all 20 documents downloaded.
+- **Documents.** 16 synthetic documents: the 10 FNO challenge patients (NO-002 to NO-020), NO-S01, the report and
+  findings of NO-101 and NO-106, and the lung cases C-NO-101 and C-NO-106. The four lab sheets of NO-101 and NO-106
+  were left out: Luna extracts nothing from them, their values come from the page pipeline.
+- **Models.**
 
-1. **Recall of a reference list.** For each document, a short reference list of what a doctor would want extracted:
-   every diagnosis, stage, histology, metastasis (found or excluded), imaging result, treatment, plan and request.
-   Each item is marked critical or not. Critical items are the diagnoses, stage, histology, metastases, the newest
-   imaging, and current treatment. The score is the share of items found over all document runs, with critical items
-   scored separately. An item counts as found when a fact of the same kind and date names its key terms (a scorer in
-   `pipeline/eval.py`; ambiguous matches listed for a person to judge).
-2. **Safety.** The expectations in `samples/expected` cover only 6 of the 19 documents, and some of them test the page
-   reader rather than extraction. So the rule is: no expectation that passes on the Luna-low baseline may fail, in
-   any run. A setup that breaks one is out, whatever its recall.
-3. **Faithfulness.** How many facts our checks distrust: the share marked "verify" for `text_not_in_quote`,
-   `histology_not_in_document` or a wrong code, plus quarantined and dropped facts. A person also checks 20 random
-   "clear" facts per setup against their quotes, and 20 facts from the "what was missed" pass. Twenty facts with no
-   error only show the error rate is likely below about 15 %, so the chosen setup gets 60 more (none wrong in 80:
-   likely below about 4 %). One wrong clear fact matters more than ten missing ones.
-4. **Stability.** Each setup runs three times per document with the model cache off for extraction, the second pass
-   and the brief. The page readings stay fixed (read once and stored), so only the step under test varies. Report the
-   fact-count spread as (max - min) / mean, and the agreement on critical items: of the critical items found in any
-   run, the share found in all three. A steady count can hide different facts. NO-020's 33 against 15 is exactly this.
-5. **The brief.** Share of the model's brief sentences kept by the backing check, and whether the brief names the
-   critical items. Scored after each pass.
-6. **Cost, time and failures.** Dollars and seconds per document, and any timeouts, refusals or schema errors. The
-   Worker waits 120 s for one model request (`MODEL_TIMEOUT_MS`), with retries until a 150 s deadline; the workflow
-   step around it may take 5 minutes.
+| Model | Endpoint | Effort | Price per M tokens (in / out) |
+|---|---|---|---|
+| `openai/gpt-6-luna` (baseline, stored answers) | `azure/eu` | low | $0.10 / $0.50 |
+| `anthropic/claude-opus-5.6` | `google-vertex/europe`, zero retention off | medium, and low on 5 documents | $4 / $20 |
+| `google/gemini-4-neon` | `google-vertex/eu` | medium | $3 / $15 |
 
-## Documents
+- **Endpoints.** Opus 5.6 has no EU endpoint with zero data retention yet (released 2026-12-21); Juro allowed running
+  it with zero retention off on synthetic documents (2026-12-24). Training on the data stays refused on every call.
+  Gemini Neon is on `google-vertex/eu`, a tag the catalog does not list. That these endpoints are in the EU rests on
+  their names: OpenRouter's catalog lists only `google-vertex/global` for both models.
+- **Limits.** First with the Worker's request limit of 120 s, then the calls that timed out again with 240 s.
+- **Scoring.** `pipeline/model_compare.py` matches facts across models (same kind and date, half their words shared)
+  and lists the differences; those were read against the documents by hand. One run per model, so run-to-run spread
+  is not measured.
 
-All synthetic:
+Cost: about $14 in all, with the timed-out and cut-off calls.
 
-- the 10 FNO challenge patients, readings stored in `data/derived/pages` (`2_pacient` … `20_pacient`; NO-020 among
-  them);
-- our 5 sample cases: S01 and S02 in `data/derived/pages`, S03 to S05 in `samples/derived/pages`. They carry the
-  failure-case expectations. S03 and S05 have no stored image reading yet, so they are read once first;
-- 4 of the synthetic lung cases C-NO-101 to C-NO-110, for a second hospital's style. `samples/C_plicni` holds only
-  their generator; their page readings are taken once from the demo's stored readings (the cases are synthetic).
+## Results
 
-Getting these ready is a work step: the harness knows the identities of only 10 and S01 to S04 today (`CASES` in
-`api/scripts/extract-eval.ts`), so the other cases need theirs added.
+| Model | Facts | Marked "ověřit" | Calls that failed |
+|---|---|---|---|
+| Luna | 390 | 133 (34 %) | 0 |
+| Opus 5.6, medium | 481 | 118 (25 %) | 1 (NO-009, see below) |
+| Gemini Neon, medium | 385 | 84 (22 %) | 3 (NO-009, NO-013, one part of NO-S01) |
 
-The reference lists exist only for the samples today, as partial expectations. Making them for 19 documents is the
-main work. Two models from different companies draft a list for each document (Sonnet 5.6 and GPT-6.2 Sol, on their
-endpoints below), merged into one. A person who reads Czech clinical text then reads each document end to end, checks
-every item and adds what both drafts missed. A list one model wrote unchecked would make that model look best.
+Facts per document, where they differ most:
 
-## Candidates
+| Document | Luna | Opus | Neon |
+|---|---|---|---|
+| NO-011 | 21 | 43 | 55 |
+| NO-013 | 27 | 56 | 0 (failed) |
+| NO-015 | 4 | 15 | 14 |
+| NO-018 | 14 | 28 | 27 |
+| NO-020 | 15 | 45 | 40 |
 
-All calls go through OpenRouter, pinned to one endpoint with no fallback, no training on the data and zero data
-retention (`api/src/services/openrouter-route.ts`). The text is pseudonymized before it is sent (`buildPayload`). The
-endpoints were checked on 2026-12-21 and 2026-12-24 with a trivial request, and then with our real extraction schema
-(`strict: true`) on a one-line dummy text; the brief schema where noted. A pin to an endpoint the model is not on
-returns an error, never another endpoint.
+What the differences are:
 
-That an endpoint is in the EU rests only on its name. OpenRouter reported `data_region` "global" for all endpoints on
-2026-11-06 ([the switch](2026-11-06-openrouter-switch.md)), and its catalog lists only `google-vertex/global` for the
-three Vertex models below; the EU tags were found by pinning them.
+- **Opus finds what Luna leaves out, and it is real.** On NO-020 it extracts the sepsis, the acute kidney injury and
+  the other comorbidities, the cardiac history (two-vessel disease, PCI, echo 3/2023), the statin and ezetimib, and
+  the oedema after amlodipine. The same holds on NO-013, NO-015 and NO-018: past fractures, operations, negated
+  findings of the MR report, medication.
+- **Opus loses almost nothing Luna found.** Outside NO-009, only 5 of Luna's facts have no counterpart in Opus. The
+  NO-S01 progression is there as the MR of 29.9.2026 "progrese dle RANO" and a diagnosis with status progression; the
+  NO-011 cerebellar lesion is there as "drobná postischemická léze v mozečku vlevo", without Luna's measurement.
+- **Faithfulness.** 20 random "clear" Opus facts that Luna did not have were checked against their quotes: all 20
+  hold, and the 6 negations among them ("bez epi.", "komorový systém bez dilatace", "bez zlepšení stavu stran
+  anakuze") are kept as negations. Twenty facts without an error show only that the error rate is likely below about
+  15 %.
+- **Effort low is enough.** On the four longest documents Opus at effort low found about as many facts as at medium
+  (NO-011 43 / 43, NO-013 53 / 56, NO-020 38 / 45) and was faster (82 to 112 s against 102 to 131 s).
+- **Neon is out.** It finds about as much as Opus where it finishes, but it is slower (100 to 160 s on the longer documents) and
+  fails more often, also with 240 s.
 
-Effort is the reasoning effort sent with each call. It is set per row, because the harness otherwise sends the
-configured "low" to every model.
+## Two limits Opus hits
 
-| Model | Endpoint | Effort | Price per M tokens (in / out) | Strict schema | Why |
-|---|---|---|---|---|---|
-| `openai/gpt-6-luna` | `azure/eu` | low | $0.10 / $0.50 | yes (in use) | Baseline |
-| `openai/gpt-6-luna` | `azure/eu` | medium | same | yes | Is effort "low" the cause? Cheapest possible fix |
-| `mistralai/mistral-large-4-0` | `mistral/zdr` | medium | $0.70 / $2.10 | yes | EU company; where it runs is not yet confirmed |
-| `openai/gpt-6.1-terra` | `azure/eu` | medium | $1 / $5 | yes | Middle tier |
-| `openai/gpt-6.2-sol` | `azure/eu` | medium | $2 / $10 | yes | Strong middle tier |
-| `anthropic/claude-sonnet-5.6` | `google-vertex/europe` | medium | $2 / $10 | yes, both schemas | Latest Sonnet |
-| `google/gemini-4-neon` | `google-vertex/eu` | medium | $3 / $15 | yes, both schemas | Google's strong model |
-| `anthropic/claude-opus-5.6` | `google-vertex/europe` | medium | $4 / $20 | extraction schema, without zero retention | Latest Opus; see below |
-| `openai/gpt-6.3-astra` | `azure/eu` | medium | $8 / $40 | yes | Ceiling only: how much better can it get |
+- **Time.** At the Worker's 120 s per request, Opus timed out on 3 of 22 calls. The 120 s was set on 2026-10-19 for
+  Luna on the hackathon gateway, not measured. The real bound is the workflow step's 5 minutes (`MODEL_STEP`), so the
+  request limit can rise to 240 s (with `MODEL_DEADLINE_MS` at 270 s).
+- **Output length.** On NO-009 (a 3-page outpatient report) Opus hit the 24,000-token output cap at medium and at low
+  effort. It was not rambling: it had written about 85 complete facts, and only 1,511 tokens went to reasoning. Each
+  fact costs about 250 tokens because the strict schema makes every fact carry all 31 fields, mostly as null. Sent
+  page by page, the same report came back whole: 90 facts, no call over 97 s, the largest answer 15,700 tokens.
 
-Notes on the new rows:
+## Recommendation
 
-- **Claude 5.6 takes our schema.** The 5.5 models refused it: a strict schema on them may hold 16 nullable fields,
-  ours has 31. Sonnet 5.6 accepted all 31 and the brief schema; Opus 5.6 accepted the extraction schema (the brief
-  schema is checked before its run). If a Claude 5.6 model is chosen, the comment on this limit in
-  `api/src/prompts/index.ts` is updated with it.
-- **Opus 5.6 has no EU endpoint with zero data retention yet.** It was released on 2026-12-21. On
-  `google-vertex/europe` OpenRouter refuses it under our data policy ("No endpoints found matching your data policy
-  (Zero data retention)") and serves it with zero retention switched off. Other EU tags (`amazon-bedrock/eu-west-1`,
-  `eu-central-1`, `eu-north-1`, `eu`; `azure/eu`, `azure/eu-west`; `claude-on-aws/eu-west-1`, `claude-on-aws/eu`;
-  `google-vertex/eu`) returned "no allowed providers" with zero retention on; they were not tried with it off.
-  Running Opus means switching zero retention off for this one setup, on synthetic documents only, with training
-  still refused. That needs Juro's OK. If it is not given, Opus waits until its EU endpoint offers zero retention, and
-  the run goes ahead without it.
-- **Gemini Neon is on `google-vertex/eu`.** `google-vertex/europe` and `europe-west1` returned an error. It spends many
-  reasoning tokens even on a dummy text ($0.02 for the schema check, about seven times Terra), so its time per
-  document is the figure to watch.
+Opus 5.6 at effort low, one call per page instead of per part, with a 240 s request limit. It catches far more of the
+documents than Luna, keeps negations, and fits the workflow's limits that way.
 
-Left out:
+What it costs and changes:
 
-- **`openai/gpt-6-luna-pro`**, on Juro's call (2026-12-24).
-- **Open-weight models** (Qwen, DeepSeek, GLM) have no EU-pinned endpoint we could check. They belong to the later
-  question of a model run inside the hospital.
+- **Price.** About $0.15 to $0.40 per page against Luna's $0.005: re-reading all 61 demo documents is roughly $15
+  to $25.
+- **Zero data retention.** Until Opus 5.6 has an EU endpoint with zero retention, production would send the demo
+  orgs' documents to an endpoint that may keep them. The demo orgs should then hold only confirmed synthetic files;
+  NO-112 (unknown provenance) and B-NO-100 (unconfirmed file) are there now.
+- **Code.** The extract step sends one call per page, the request limit rises, the route's zero-retention setting
+  becomes configurable, and the comment on Anthropic's 16-nullable limit in `api/src/prompts/index.ts` goes. The brief
+  and discussion summaries use the same model setting, so they would move to Opus too unless split.
 
-## The "what was missed" pass
+Not done yet: the "what was missed" pass, a second call that gets the page and the facts found and returns only what
+is missing. With Opus it is worth measuring whether it still adds anything, on the same documents, once there is
+credit.
 
-A second call reviews the first one. It is part of every setup, not an optional lever: each setup is scored after
-pass 1 and again after pass 2, so one run shows both. It goes into the pipeline; this comparison picks its model.
+## After funding: the full comparison
 
-- **Input.** For each document part, the same pseudonymized page text as pass 1, plus a compact list of the facts
-  pass 1 left after our checks (`draftDocument`): kind, date as written and quote, one line each. Facts the checks
-  dropped are not on the list, so pass 2 may find them again, this time with a quote that holds. No other data.
-- **Ask.** Return only facts the list does not hold, in the same extraction schema and under the same rules (quote
-  as written, no guessing, negations and requests kept as such). An empty list is a valid answer.
-- **Checks.** Pass-2 facts go through the same checks in `build.ts` as pass-1 facts. A pass-2 fact is a duplicate
-  when it has the same kind as a pass-1 fact, a quote that overlaps it on the same page, and the same key field (code,
-  text or site); duplicates are dropped and counted. Near-duplicates (overlapping quote, different kind or key field)
-  are kept and listed for a person to judge. A pass-2 fact that contradicts a pass-1 fact (the same finding negated,
-  or with another date) would reach the doctor as a `contradicts_same_date` alert, so these are counted too.
-- **Shared code.** Building the list, merging and dropping duplicates are pure functions in `api/src/domain/extract/`,
-  called by both the Worker and the evaluation harness, so what is measured is what would run.
-- **In the Worker.** Its own call per part, after the extraction calls and their checks and before the `fragment`
-  step, which starts the case merge and the brief. Its own cache entry. It counts pages against the case budget
-  (`MODEL_BUDGET_PAGES_PER_CASE`, 80) a second time, so a large case reaches `budget_case` sooner. That limit is raised
-  for the pass or counted separately; the choice is made when the pass is built.
-- **Provenance.** Each fact must record which pass found it, so pass-2 facts can be scored apart and a doctor can see
-  it. Today `codebridge.extraction/2` records the model and prompt per run (`stages`), not per fact, and its validator
-  refuses unknown fields. A second extraction stage with its own model and prompt reference is the likely shape. That
-  is a format change: the format, its validator and their Python twin, `docs/design/EXTRACTION-FORMAT.md`, and the
-  fixtures change together (Mechanism 3). A reviewer model of its own also needs new settings in `wrangler.jsonc` and
-  `.env.example`.
-- **Order of work.** The shared functions and the harness come first, enough to measure. The Worker step and the
-  format change follow once the comparison has picked the reviewer model, so they are built once.
-- **Mixed setups.** Pass 2 may use a stronger model than pass 1: a cheap model reads everything, a strong one only
-  reviews. Two mixed setups are run: Luna (low) with Sonnet 5.6 as reviewer, and Luna with the best choosable model of
-  the single-model runs.
-
-One more lever goes into the same run, on the best cheap setup only: **page by page**, one call per page instead of
-one per part. On case 10 the 2026-10-19 evaluation found page by page gave 105 facts against 21 to 49 for the whole
-document ([that evaluation](2026-10-19-extraction-eval.md)). It cannot explain NO-020, which is a single page.
-
-## How to run it
-
-1. Prepare the documents: readings for S03 and S05, the four lung cases from stored readings, and the identities of
-   the new cases in the harness.
-2. Bring `extract-eval.ts` in line with the Worker: one call per part by default (page by page stays a flag), the
-   request timeout and deadline from `MODEL_TIMEOUT_MS` and `MODEL_DEADLINE_MS` instead of its own 300 s and 600 s.
-3. Add flags for model, endpoint, effort, reviewer model and endpoint, number of runs, cache off for extraction only,
-   and zero retention off (for Opus only). It writes one folder per setup and run.
-4. Write the pass-2 shared functions and prompt (`find-missed-cs@1`), with tests, and call them from the harness.
-5. `pipeline/eval.py` gets the recall scorer and a table per setup, after pass 1 and after pass 2: safety pass/fail,
-   recall (all, critical), spread, critical agreement, verify share, conflicts and duplicates from pass 2, kept brief
-   sentences, cost, time.
-6. Order, cheapest first: Luna at low and medium effort. Then Mistral Large, Terra, Sol and Sonnet 5.6. Then Gemini
-   Neon and Opus 5.6. Astra once (one run, not three), as the ceiling. Then the mixed setups and page by page. A setup
-   that fails a safety expectation is stopped there. Spend is reported after each setup.
-7. Once a setup is chosen: the Worker step and format change for pass 2 (see above), and the model settings.
-
-Rough cost, at an assumed 15,000 tokens in and 6,000 out per document for pass 1, 18,000 in and 2,500 out for pass 2,
-and 6,000 in and 1,000 out for a brief (reasoning tokens could double it). 19 documents × 3 runs per setup, both
-passes, a brief after each:
-
-| Setup | Pass 1 | Pass 2 | Briefs | Total |
-|---|---|---|---|---|
-| Luna, low and medium (each) | $0.3 | $0.2 | $0.1 | about $0.6 |
-| Mistral Large | $1.3 | $1 | $0.7 | about $3 |
-| Terra | $2.6 | $1.7 | $1.3 | about $6 |
-| Sol, Sonnet 5.6 (each) | $5.1 | $3.5 | $2.5 | about $11 |
-| Gemini Neon | $7.7 | $5.2 | $3.8 | about $17 |
-| Opus 5.6 | $10.3 | $7 | $5 | about $22 |
-| Astra, one run | $6.8 | $4.6 | $3.3 | about $15 |
-| Luna with Sonnet 5.6 reviewing | $0.3 | $3.5 | $0.2 | about $4 |
-| Luna with the best choosable model reviewing | $0.3 | up to $7 | $0.2 | up to $8 |
-| Page by page, best cheap setup | | | | about $2 |
-| Drafting the reference lists (two models, 19 documents) | | | | about $3 |
-
-About $105 in all, and up to twice that if reasoning tokens double. The run stops for a decision if the spend passes $150.
-
-## How to decide
-
-Only some setups may be chosen for production as tested. Astra (one run, the ceiling) and Opus without zero retention
-may not; Mistral may once its region is confirmed. Among the choosable ones, take the cheapest setup, single-model or
-mixed, after pass 1 or after pass 2, that:
-
-- breaks no safety expectation that the Luna-low baseline passes, in any run;
-- finds at least 95 % of critical items over all its document runs, and has overall recall within 5 points of the
-  best setup;
-- shows no wrong "clear" fact among the ones checked by hand, pass-2 facts included;
-- has a fact-count spread under 15 % and finds at least 90 % of its critical items in all three runs, so a re-read
-  does not change what the doctor sees;
-- answers every request on the longest document within the Worker's 120 s request limit.
-
-Pass 2 is switched on in production if the chosen setup is a pass-2 setup. If no setup reaches the bar, the reference
-lists show which kinds of fact are missed, and the prompt is the next thing to change.
+- Reference lists of expected facts per document, drafted by two models of different companies and checked by a
+  person who reads Czech clinical text, with critical items (diagnoses, stage, histology, metastases, newest imaging,
+  current treatment) scored separately.
+- More candidates: Luna at medium effort, GPT-6.1 Terra, GPT-6.2 Sol, Claude Sonnet 5.6 (`google-vertex/europe`,
+  takes the strict schema), Mistral Large 4 (`mistral/zdr`, region unconfirmed), and GPT-6.3 Astra as the ceiling.
+- Three runs per setup, to measure how much a re-read changes what the doctor sees.
+- The "what was missed" pass as part of every setup, with its own faithfulness check.
+- The brief scored after extraction, and the safety expectations in `samples/expected` checked in every run.
 
 ## Privacy
 
-Only synthetic documents, pseudonymized before sending as in the Worker. Their page text goes through OpenRouter to
-OpenAI on Azure, as it does today; for the new candidates to Google Vertex (which already receives redacted page images
-for page reading) and to Mistral, a new company receiving it, whose region is not yet confirmed. The reference-list
-drafts send the same documents to Sonnet 5.6 and Sol. That the Azure and Vertex endpoints are in the EU rests on their
-names (see "Candidates"). Every call refuses training on the data and asks for zero retention, except the Opus 5.6
-setup if Juro allows it. All of this is acceptable for synthetic data. Real patient documents would need FNO's
-confirmation for each provider (`docs/design/DATA-PROTECTION.md`). NO-112 (unknown provenance) and B-NO-100
-(unconfirmed file) stay out.
+Only synthetic documents, pseudonymized before sending as in the Worker. Their text went through OpenRouter to Google
+Vertex (Opus with zero retention off, Neon with it on). The downloaded readings and the answers stay in `api/.cache/`
+(gitignored). NO-112 and B-NO-100 were not used.
